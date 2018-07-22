@@ -18,10 +18,12 @@ import docker
 from tensorforce.execution import Runner
 from tensorforce.contrib.openai_gym import OpenAIGym
 import gym
+import numpy as np
 
 from .. import helpers, make
 from ..agents import TensorForceAgent
 
+import pandas as pd
 
 client = docker.from_env()
 
@@ -41,6 +43,9 @@ class WrappedEnv(OpenAIGym):
             self.gym.render()
 
         obs = self.gym.get_observations()
+        #print(' --- obs ------')
+        #print(obs)
+
         all_actions = self.gym.act(obs)
         all_actions.insert(self.gym.training_agent, actions)
         state, reward, terminal, _ = self.gym.step(all_actions)
@@ -127,10 +132,74 @@ def main():
 
     atexit.register(functools.partial(clean_up_agents, agents))
     wrapped_env = WrappedEnv(env, visualize=args.render)
+
     runner = Runner(agent=agent, environment=wrapped_env)
-    runner.run(episodes=10, max_episode_timesteps=2000)
-    print("Stats: ", runner.episode_rewards, runner.episode_timesteps,
-          runner.episode_times)
+
+    envlabel = 'ffa-po'
+    rl_lib = 'tfc'
+    agent_algo = 'ppo'
+    agent_net = '32'
+    board_size = '9'
+    env_opp = 'mixed'
+
+    ss = 'E'+envlabel+'_L'+rl_lib+'_A'+agent_algo+'_N'+agent_net+'_B'+board_size+'_O'+env_opp
+    print(ss)
+    dir = ss+'/'
+    csv_fn = dir + ss+'.csv'
+
+    print(ss)
+
+    # make folder, or load agent
+    try:
+        os.mkdir(ss)
+        print("NEW agent...")
+    except FileExistsError:
+        print("Loading agent...")
+        try:
+            agent.restore_model(ss+'/')
+        except:
+            print("FAILED loading agent...")
+
+
+    # continue stats where we left off
+    try:
+        rdf = pd.read_csv(csv_fn,index_col=False)
+        loop = rdf['loop'].iloc[-1]
+        n_eps = rdf['eps'].iloc[-1]
+    except:
+        rdf=pd.DataFrame(columns=['loop','eps','avg_reward'])
+        n_eps=0
+        loop=0
+
+
+    max_loops=10
+    n_ep_per_loop=50
+
+
+    for i in range(0,max_loops):
+        runner.run(episodes=n_ep_per_loop, max_episode_timesteps=2000)
+        n_eps += n_ep_per_loop
+
+        avg_reward = np.mean(runner.episode_rewards)
+        print("Rewards: ", avg_reward, runner.episode_rewards)
+        #print("Timesteps: ", runner.episode_timesteps)
+        #print("Times: ",runner.episode_times)
+
+        rdf = rdf.append({'loop': loop, 'eps': n_eps, 'avg_reward':  avg_reward }, ignore_index=True)
+
+        loop+=1
+        runner.reset()
+        print(rdf)
+
+
+    print("Saving agent...")
+    agent.save_model(ss+'/')
+
+
+    # makes it hard to append to
+    #rdf = rdf.rename(columns={'avg_reward': 'ar_'+ss, })
+    rdf.to_csv(csv_fn,index=False)
+
 
     try:
         runner.close()
