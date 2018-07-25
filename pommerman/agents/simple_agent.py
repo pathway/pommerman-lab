@@ -25,6 +25,8 @@ class SimpleAgent(BaseAgent):
         self._prev_direction = None
 
     def act(self, obs, action_space):
+
+        # turn bomb map into discrete list
         def convert_bombs(bomb_map):
             ret = []
             locations = np.where(bomb_map > 0)
@@ -100,12 +102,21 @@ class SimpleAgent(BaseAgent):
         if not len(directions):
             directions = [constants.Action.Stop]
 
+        self._inform(obs)
+
+        return random.choice(directions).value
+
+
+    def _inform(self, obs):
+        ''' if we used different logic to move this agent, then at least keep this agent informed of
+        what it needs to pick up where it left off
+        '''
+        my_position = tuple(obs['position'])
+
         # Add this position to the recently visited uninteresting positions so we don't return immediately.
         self._recently_visited_positions.append(my_position)
         self._recently_visited_positions = self._recently_visited_positions[
             -self._recently_visited_length:]
-
-        return random.choice(directions).value
 
     @staticmethod
     def _djikstra(board, my_position, bombs, enemies, depth=None, exclude=None):
@@ -132,7 +143,7 @@ class SimpleAgent(BaseAgent):
                 position = (r, c)
                 if any([
                         out_of_range(my_position, position),
-                        utility.position_in_items(board, position, exclude),
+                        utility.position_in_items(board, position, exclude), # perf: MANY calls to _position_is_item
                 ]):
                     continue
 

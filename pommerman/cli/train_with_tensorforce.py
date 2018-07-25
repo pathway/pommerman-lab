@@ -13,6 +13,12 @@ import atexit
 import functools
 import os
 
+import timeit
+import time
+
+
+from .. import constants
+
 import argparse
 import docker
 from tensorforce.execution import Runner
@@ -24,6 +30,11 @@ from .. import helpers, make
 from ..agents import TensorForceAgent
 
 import pandas as pd
+
+import collections
+from statistics import mean
+
+
 
 client = docker.from_env()
 
@@ -96,6 +107,9 @@ def main():
                         default=None,
                         help="File from which to load game state. Defaults to "
                         "None.")
+    parser.add_argument("--nep_per_loop", default=10, help="Num episodes per loop, default 10.")
+    parser.add_argument("--loops", default=10, help="Num loops, default 10.")
+    parser.add_argument("--composite_agent_ratio", default=0.0, help="Composite agent difficulty, 0.0 easy 1.0 hard.")
     args = parser.parse_args()
 
     config = args.config
@@ -136,11 +150,16 @@ def main():
     runner = Runner(agent=agent, environment=wrapped_env)
 
     envlabel = 'ffa-po'
-    rl_lib = 'tfc'
-    agent_algo = 'ppo'
-    agent_net = '32'
-    board_size = '9'
-    env_opp = 'mixed'
+    rl_lib = 'tfc'      # tensorforce
+    agent_algo = 'ppo'  # algo
+    agent_net = '6464'    # architecture
+    board_size = '9'    # read actual board size please
+    env_opp = 'comp'   # opponent agents
+
+    maxlen_perf_q = 3
+    perf_q = collections.deque()
+
+    constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
 
     ss = 'E'+envlabel+'_L'+rl_lib+'_A'+agent_algo+'_N'+agent_net+'_B'+board_size+'_O'+env_opp
     print(ss)
@@ -167,25 +186,50 @@ def main():
         loop = rdf['loop'].iloc[-1]
         n_eps = rdf['eps'].iloc[-1]
     except:
-        rdf=pd.DataFrame(columns=['loop','eps','avg_reward'])
+        rdf=pd.DataFrame(columns=['loop','eps','avg_reward','opp','comp_ratio','secs'])
         n_eps=0
         loop=0
 
+    loops=int(args.loops)
+    nep_per_loop=int(args.nep_per_loop)
 
-    max_loops=10
-    n_ep_per_loop=50
+    for i in range(0,loops):
 
+        c1 = timeit.default_timer()
+        runner.run(episodes=nep_per_loop, max_episode_timesteps=2000)
+        c2 = timeit.default_timer()
+        delta_seconds = c2-c1
 
-    for i in range(0,max_loops):
-        runner.run(episodes=n_ep_per_loop, max_episode_timesteps=2000)
-        n_eps += n_ep_per_loop
+        n_eps += nep_per_loop
 
         avg_reward = np.mean(runner.episode_rewards)
         print("Rewards: ", avg_reward, runner.episode_rewards)
         #print("Timesteps: ", runner.episode_timesteps)
         #print("Times: ",runner.episode_times)
 
-        rdf = rdf.append({'loop': loop, 'eps': n_eps, 'avg_reward':  avg_reward }, ignore_index=True)
+        rdf = rdf.append({'loop': loop, 'eps': n_eps, 'avg_reward':  avg_reward, 'opp': env_opp, 'comp_ratio': constants.AGENT_COMPOSITE_RATIO, 'secs': delta_seconds }, ignore_index=True)
+
+        perf_q.append(avg_reward)
+        if len(perf_q)>maxlen_perf_q:
+            perf_q.popleft()
+
+        ratio_ratio = 0.95
+
+        if len(perf_q)==maxlen_perf_q:
+            recent_avg_reward = mean(perf_q)
+            recent_min_avg_reward = min(perf_q)
+            print('lastfew_avg_reward: ', recent_avg_reward, 'recent_min_avg_reward :', recent_min_avg_reward )
+            if recent_avg_reward  >= 0.6 and recent_min_avg_reward>=0.4:
+                inv_ratio = 1.0 - constants.AGENT_COMPOSITE_RATIO
+                inv_ratio *= ratio_ratio
+                constants.AGENT_COMPOSITE_RATIO = (1.0 - inv_ratio)
+                print('COMPOSITE_AGENT: INC constants.AGENT_COMPOSITE_RATIO to ',constants.AGENT_COMPOSITE_RATIO)
+                perf_q.clear()
+            elif recent_avg_reward  < 0.4 or recent_min_avg_reward<0.2:
+                constants.AGENT_COMPOSITE_RATIO *= ratio_ratio
+                print('COMPOSITE_AGENT: DEC constants.AGENT_COMPOSITE_RATIO to ',
+                      constants.AGENT_COMPOSITE_RATIO)
+                perf_q.clear()
 
         loop+=1
         runner.reset()
@@ -207,5 +251,10 @@ def main():
         pass
 
 
+
 if __name__ == "__main__":
-    main()
+    if 0:
+        import cProfile
+        cProfile.run('main()','cprofile_stats.out')
+    else:
+        main()

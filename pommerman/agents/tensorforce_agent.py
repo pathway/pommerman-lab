@@ -18,7 +18,7 @@ class TensorForceAgent(BaseAgent):
 
     def initialize(self, env):
         from gym import spaces
-        from tensorforce.agents import PPOAgent
+        from tensorforce.agents import PPOAgent,DQNNstepAgent
 
         if self.algorithm == "ppo":
             if type(env.action_space) == spaces.Tuple:
@@ -35,9 +35,38 @@ class TensorForceAgent(BaseAgent):
                 states=dict(type='float', shape=env.observation_space.shape),
                 actions=actions,
                 network=[
+                    #dict(type='dense', size=32),
+                    #dict(type='dense', size=32),
                     dict(type='dense', size=64),
                     dict(type='dense', size=64)
                 ],
-                batching_capacity=1000,
+                #batching_capacity=5000,
+                batching_capacity=2000, # last run: 1000
                 step_optimizer=dict(type='adam', learning_rate=1e-4))
+
+
+
+        if self.algorithm == "ndqn":
+            if type(env.action_space) == spaces.Tuple:
+                actions = {
+                    str(num): {
+                        'type': int,
+                        'num_actions': space.n
+                    } for num, space in enumerate(env.action_space.spaces)
+                }
+            else:
+                actions = dict(type='int', num_actions=env.action_space.n)
+
+            return DQNNstepAgent(
+                states=dict(type='float', shape=env.observation_space.shape),
+                actions=actions,
+                network=[
+                    dict(type='dense', size=32),
+                    dict(type='dense', size=32),
+                    #dict(type='dense', size=64),
+                    #dict(type='dense', size=64)
+                ],
+                batching_capacity=5000,
+                #batching_capacity=1000,
+                optimizer=dict(type='adam', learning_rate=1e-5))
         return None

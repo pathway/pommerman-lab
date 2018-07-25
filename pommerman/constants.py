@@ -5,10 +5,28 @@ This includes not just ints but also classes like Item, GameType, Action, etc.
 from enum import Enum
 
 RENDER_FPS = 15
-BOARD_SIZE = 11
-NUM_RIGID = 36
-NUM_WOOD = 36
-NUM_ITEMS = 20
+
+AGENT_COMPOSITE_RATIO=0.8
+
+if 1:
+    BOARD_SIZE = 11
+    NUM_RIGID = 36
+    NUM_WOOD = 36
+    NUM_ITEMS = 20
+
+if 0:
+    BOARD_SIZE = 9
+    NUM_RIGID = 16
+    NUM_WOOD = 16
+    NUM_ITEMS = 10
+
+if 0:
+    BOARD_SIZE = 10
+    NUM_RIGID = 8
+    NUM_WOOD = 8
+    NUM_ITEMS = 8
+
+
 AGENT_VIEW_SIZE = 4
 HUMAN_FACTOR = 32
 DEFAULT_BLAST_STRENGTH = 2

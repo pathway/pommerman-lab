@@ -12,12 +12,14 @@ game_servers = {id_: os.getenv("PLAYGROUND_GAME_INSTANCE_%d" % id_)
 def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     agent_type, agent_control = agent_string.split("::")
 
-    assert agent_type in ["player", "random", "docker", "test", "tensorforce"]
+    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce"]
 
     agent_instance = None
 
     if agent_type == "player":
         agent_instance = agents.PlayerAgent(agent_control=agent_control)
+    elif agent_type == "comp":
+        agent_instance = agents.CompositeAgent()
     elif agent_type == "random":
         agent_instance = agents.RandomAgent()
     elif agent_type == "docker":

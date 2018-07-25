@@ -227,7 +227,7 @@ def position_is_bomb(bombs, position):
             return True
     return False
 
-
+# PERF: 5th highest cost!
 def position_is_powerup(board, position):
     powerups = [
         constants.Item.ExtraBomb, constants.Item.IncrRange, constants.Item.Kick
@@ -253,6 +253,7 @@ def position_is_wood(board, position):
     return _position_is_item(board, position, constants.Item.Wood)
 
 
+# PERF: 2nd highest cost!
 def position_is_agent(board, position):
     return board[position] in [
         constants.Item.Agent0.value, constants.Item.Agent1.value,
@@ -282,7 +283,7 @@ def position_is_fog(board, position):
 def agent_value(id_):
     return getattr(constants.Item, 'Agent%d' % id_).value
 
-
+# PERF: top cost!
 def position_in_items(board, position, items):
     return any([_position_is_item(board, position, item) for item in items])
 
