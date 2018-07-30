@@ -6,7 +6,7 @@
 # - asd
 # 
 
-# In[137]:
+# In[2]:
 
 
 get_ipython().magic(u'matplotlib inline')
@@ -16,62 +16,62 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-# In[138]:
+# In[3]:
 
 
 import pandas as pd
 
 
-# In[139]:
+# In[4]:
 
 
 fn='../Effa-po_Ltfc_Appo_N6464_B9_Ocomp/Effa-po_Ltfc_Appo_N6464_B9_Ocomp.csv'
 
 
-# In[140]:
+# In[5]:
 
 
 df=pd.read_csv(fn)
 
 
-# In[141]:
+# In[6]:
 
 
 df.tail(3)
 
 
-# In[142]:
+# In[7]:
 
 
 df.plot()
 
 
-# In[155]:
+# In[8]:
 
 
 
 df['avg_reward'].plot()
 
 
-# In[161]:
+# In[9]:
 
 
 df_agents_08 = df[ df['avg_reward']>0.7999 ]
 
 
-# In[160]:
+# In[10]:
 
 
 df[ df['avg_reward']>0.6 ]['avg_reward'].plot()
 
 
-# In[154]:
+# In[11]:
 
 
 df[['avg_reward' >0.6 ]]  ['avg_reward'].plot()
 
 
-# In[178]:
+# In[12]:
 
 
 def get_subres_agent_ratio(df,ratio):
@@ -116,55 +116,61 @@ res=process_all(df)
 
 
 
-# In[179]:
+# In[13]:
 
 
 plots(res['all'])
 
 
-# In[146]:
+# In[14]:
 
 
 ar_flds_all
 
 
-# In[147]:
+# In[15]:
 
 
 df[ar_flds_all].plot()
 
 
-# In[148]:
+# In[16]:
 
 
 df[ar_flds_ra].plot()
 
 
-# In[149]:
+# In[17]:
 
 
 df[['avg_reward_ra500','avg_reward_ra1000','avg_reward_ra2000']].plot()
 
 
-# In[152]:
+# In[18]:
 
 
-df.set_index('eps')['comp_ratio'][:2000].plot()
+df.set_index('eps')['comp_ratio'][:5000].plot()
 
 
-# In[131]:
+# In[43]:
 
 
-pandas.rolling_average(df.set_index('eps')['comp_ratio'][:5000] ).plot()
+pd.rolling_mean(df.set_index('eps')['comp_ratio'],1 ).plot()
 
 
-# In[59]:
+# In[40]:
+
+
+pd.rolling_mean(df.set_index('eps')['comp_ratio'],1000 ).plot()
+
+
+# In[20]:
 
 
 df['secs'].plot()
 
 
-# In[60]:
+# In[21]:
 
 
 df['secs'].plot(logy=True)

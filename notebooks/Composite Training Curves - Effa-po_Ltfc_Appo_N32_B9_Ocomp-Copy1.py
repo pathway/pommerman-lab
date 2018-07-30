@@ -6,7 +6,7 @@
 # - asd
 # 
 
-# In[39]:
+# In[77]:
 
 
 get_ipython().magic(u'matplotlib inline')
@@ -16,67 +16,67 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-# In[40]:
+# In[78]:
 
 
 import pandas as pd
 
 
-# In[41]:
+# In[67]:
 
 
 fn='../Effa-po_Ltfc_Appo_N32_B9_Ocomp/Effa-po_Ltfc_Appo_N32_B9_Ocomp.csv'
 
 
-# In[42]:
+# In[68]:
 
 
 df=pd.read_csv(fn)
 
 
-# In[58]:
+# In[69]:
 
 
 df.tail(3)
 
 
-# In[44]:
+# In[70]:
 
 
 df.plot()
 
 
-# In[45]:
+# In[71]:
 
 
 df['avg_reward'].plot()
 
 
-# In[64]:
+# In[72]:
 
 
 df.set_index('eps')['comp_ratio'].plot()
 
 
-# In[47]:
+# In[73]:
 
 
 df['secs'].plot()
 
 
-# In[48]:
+# In[74]:
 
 
 df['secs'].plot(logy=True)
 
 
-# In[49]:
+# In[75]:
 
 
 df.plot(x='comp_ratio', y='avg_reward',  style='o', markersize=0.1)
 
 
-# In[50]:
+# In[76]:
 
 
 import numpy as np

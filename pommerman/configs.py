@@ -36,6 +36,29 @@ def ffa_competition_env():
     return locals()
 
 
+# partially observable FFA
+def ffa_competition_po_env():
+    """Start up a FFA config with the competition settings."""
+    env = envs.v0.Pomme
+    game_type = constants.GameType.FFA
+    env_entry_point = 'pommerman.envs.v0:Pomme'
+    env_id = 'PommeFFACompetitionPO-v0'
+    env_kwargs = {
+        'game_type': game_type,
+        'board_size': constants.BOARD_SIZE,
+        'num_rigid': constants.NUM_RIGID,
+        'num_wood': constants.NUM_WOOD,
+        'num_items': constants.NUM_ITEMS,
+        'max_steps': constants.MAX_STEPS,
+        'render_fps': constants.RENDER_FPS,
+
+        'agent_view_size': constants.AGENT_VIEW_SIZE,
+        'is_partially_observable': True,
+    }
+    agent = characters.Bomber
+    return locals()
+
+
 def ffa_competition_fast_env():
     """Start up a FFA config with the competition settings."""
     env = envs.v0.Pomme

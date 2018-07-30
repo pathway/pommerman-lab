@@ -1,0 +1,193 @@
+"""Train an agent with TensorForce.
+
+Call this with a config, a game, and a list of agents, one of which should be a
+tensorforce agent. The script will start separate threads to operate the agents
+and then report back the result.
+
+An example with all three simple agents running ffa:
+python train_with_tensorforce.py \
+ --agents=tensorforce::ppo,test::agents.SimpleAgent,test::agents.SimpleAgent,test::agents.SimpleAgent \
+ --config=PommeFFACompetition-v0
+"""
+import atexit
+import functools
+import os
+import sys
+
+import timeit
+import time
+
+
+from pommerman import constants
+
+import argparse
+import docker
+from tensorforce.execution import Runner
+from tensorforce.contrib.openai_gym import OpenAIGym
+import gym
+import numpy as np
+
+from pommerman import helpers, make
+from pommerman.agents import TensorForceAgent
+
+import pandas as pd
+
+import collections
+from statistics import mean
+
+
+
+client = docker.from_env()
+
+
+from pommerman.cli.cliutil import *
+
+
+def main():
+    args = get_args()
+
+    config = args.config
+    record_pngs_dir = args.record_pngs_dir
+    record_json_dir = args.record_json_dir
+    agent_env_vars = args.agent_env_vars
+    game_state_file = args.game_state_file
+
+    # TODO: After https://github.com/MultiAgentLearning/playground/pull/40
+    #       this is still missing the docker_env_dict parsing for the agents.
+    agents = [
+        helpers.make_agent_from_string(agent_string, agent_id+1000)
+        for agent_id, agent_string in enumerate(args.agents.split(","))
+    ]
+
+    env = make(config, agents, game_state_file)
+    training_agent = None
+
+    found_training_agent=False
+    for agent in agents:
+        if type(agent) == TensorForceAgent:
+            training_agent = agent
+            env.set_training_agent(agent.agent_id)
+            found_training_agent=True
+            break
+
+    if not found_training_agent: print("ERROR: TRAINING AGENT NOT FOUND"); sys.exit(1)
+
+    if args.record_pngs_dir:
+        assert not os.path.isdir(args.record_pngs_dir)
+        os.makedirs(args.record_pngs_dir)
+    if args.record_json_dir:
+        assert not os.path.isdir(args.record_json_dir)
+        os.makedirs(args.record_json_dir)
+
+    # Create a Proximal Policy Optimization agent
+    agent = training_agent.initialize(env)
+
+    atexit.register(functools.partial(clean_up_agents, agents))
+    wrapped_env = TransformedEnv(env, visualize=args.render)
+
+    runner = Runner(agent=agent, environment=wrapped_env)
+
+    envlabel = 'ffa-po'
+    rl_lib = 'tfc'      # tensorforce
+    agent_algo = 'ppo'  # algo
+    agent_net = '6464'    # architecture
+    board_size = '9'    # read actual board size please
+    env_opp = 'comp'   # opponent agents
+
+    agent_label = 'test-whatev'
+
+
+    maxlen_perf_q = 3
+    perf_q = collections.deque()
+
+    constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
+
+    ss = 'E'+envlabel+'_L'+rl_lib+'_A'+agent_algo+'_N'+agent_net+'_B'+board_size+'_O'+env_opp
+
+    if agent_label:
+        ss+='_'+agent_label
+
+    # try to load
+    agent = load_agent(agent, ss)
+
+    # continue stats where we left off
+    #rdf, loop, n_eps = load_history_stats(ss)
+
+    dir = ss+'/'
+    csv_fn = dir + ss+'.csv'
+    try:
+        rdf = pd.read_csv(csv_fn,index_col=False)
+        loop = rdf['loop'].iloc[-1] +1
+        n_eps = rdf['eps'].iloc[-1]
+    except:
+        rdf=pd.DataFrame(columns=['loop','eps','avg_reward','opp','comp_ratio','secs','avg_steps'])
+        n_eps=0
+        loop=0
+
+    loops=int(args.loops)
+    nep_per_loop=int(args.nep_per_loop)
+
+    for i in range(0,loops):
+
+        c1 = timeit.default_timer()
+        runner.run(episodes=nep_per_loop, max_episode_timesteps=2000)
+        c2 = timeit.default_timer()
+        delta_seconds = c2-c1
+
+        n_eps += nep_per_loop
+
+        avg_reward = np.mean(runner.episode_rewards)
+        print("Rewards: ", avg_reward, runner.episode_rewards)
+        #print("Timesteps: ", runner.episode_timesteps)
+        #print("Times: ",runner.episode_times)
+
+        avg_steps = sum(runner.episode_timesteps) / nep_per_loop
+
+        rdf = rdf.append({'loop': loop, 'eps': n_eps, 'avg_reward':  avg_reward, 'opp': env_opp, 'comp_ratio': constants.AGENT_COMPOSITE_RATIO, 'secs': delta_seconds, 'avg_steps':avg_steps }, ignore_index=True)
+
+        perf_q.append(avg_reward)
+        if len(perf_q)>maxlen_perf_q:
+            perf_q.popleft()
+
+        ratio_ratio = 0.95
+
+        if len(perf_q)==maxlen_perf_q:
+            recent_avg_reward = mean(perf_q)
+            recent_min_avg_reward = min(perf_q)
+            print('lastfew_avg_reward: ', recent_avg_reward, 'recent_min_avg_reward :', recent_min_avg_reward )
+            if recent_avg_reward  >= 0.6 and recent_min_avg_reward>=0.4:
+                inv_ratio = 1.0 - constants.AGENT_COMPOSITE_RATIO
+                inv_ratio *= ratio_ratio
+                constants.AGENT_COMPOSITE_RATIO = (1.0 - inv_ratio)
+                print('COMPOSITE_AGENT: INC constants.AGENT_COMPOSITE_RATIO to ',constants.AGENT_COMPOSITE_RATIO)
+                perf_q.clear()
+            elif recent_avg_reward  < 0.4 or recent_min_avg_reward<0.2:
+                constants.AGENT_COMPOSITE_RATIO *= ratio_ratio
+                print('COMPOSITE_AGENT: DEC constants.AGENT_COMPOSITE_RATIO to ',
+                      constants.AGENT_COMPOSITE_RATIO)
+                perf_q.clear()
+
+        loop+=1
+        runner.reset()
+        print(rdf)
+
+    save_agent(agent,ss)
+
+    # makes it hard to append to
+    #rdf = rdf.rename(columns={'avg_reward': 'ar_'+ss, })
+    rdf.to_csv(csv_fn,index=False)
+
+
+    try:
+        runner.close()
+    except AttributeError as e:
+        pass
+
+
+
+if __name__ == "__main__":
+    if 0:
+        import cProfile
+        cProfile.run('main()','cprofile_stats.out')
+    else:
+        main()
