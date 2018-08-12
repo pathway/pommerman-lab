@@ -9,9 +9,12 @@ from . import utility
 class Bomber(object):
     """Container to keep the agent state."""
 
+    start_ammo = 1
+    delta_ammo = 1
+
     def __init__(self, agent_id=None, game_type=None):
         self._game_type = game_type
-        self.ammo = 1
+        self.ammo = self.start_ammo
         self.is_alive = True
         self.blast_strength = constants.DEFAULT_BLAST_STRENGTH
         self.can_kick = False
@@ -45,7 +48,7 @@ class Bomber(object):
         return None
 
     def incr_ammo(self):
-        self.ammo += 1
+        self.ammo += self.delta_ammo
 
     def get_next_position(self, direction):
         action = constants.Action(direction)
@@ -67,16 +70,16 @@ class Bomber(object):
     def set_start_position(self, start_position):
         self.start_position = start_position
 
-    def reset(self, ammo=1, is_alive=True, blast_strength=None, can_kick=False):
+    def reset(self, ammo=None, is_alive=True, blast_strength=None, can_kick=False):
         self.position = self.start_position
-        self.ammo = ammo
+        self.ammo = self.start_ammo # ignore the ammo param in this call.  This allows per-agent ammo
         self.is_alive = is_alive
         self.blast_strength = blast_strength or constants.DEFAULT_BLAST_STRENGTH
         self.can_kick = can_kick
 
     def pick_up(self, item, max_blast_strength):
         if item == constants.Item.ExtraBomb:
-            self.ammo = min(self.ammo + 1, 10)
+            self.ammo = min(self.ammo + self.delta_ammo, 10)
         elif item == constants.Item.IncrRange:
             self.blast_strength = min(self.blast_strength + 1,
                                       max_blast_strength)

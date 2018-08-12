@@ -13,12 +13,11 @@ import atexit
 import functools
 import os
 import sys
+import random
 
 import timeit
 import time
 
-
-from pommerman import constants
 
 import argparse
 import docker
@@ -26,9 +25,6 @@ from tensorforce.execution import Runner
 from tensorforce.contrib.openai_gym import OpenAIGym
 import gym
 import numpy as np
-
-from pommerman import helpers, make
-from pommerman.agents import TensorForceAgent
 
 import pandas as pd
 
@@ -39,14 +35,21 @@ from statistics import mean
 
 client = docker.from_env()
 
-
 from pommerman.cli.cliutil import *
 
 
 def main():
     args = get_args()
 
-    config = args.config
+    env_label = args.env
+
+    from pommerman import pomsettings
+    pomsettings.pomset.args = args
+
+    from pommerman import constants
+    from pommerman import helpers, make
+    from pommerman.agents import TensorForceAgent
+
     record_pngs_dir = args.record_pngs_dir
     record_json_dir = args.record_json_dir
     agent_env_vars = args.agent_env_vars
@@ -59,7 +62,29 @@ def main():
         for agent_id, agent_string in enumerate(args.agents.split(","))
     ]
 
-    env = make(config, agents, game_state_file)
+    if args.shuffle_agents:
+        random.shuffle(agents)
+
+    # this does not work: constants.NUM_WOOD = 0
+    # because this constant has already been copied into gym registry kwargs in above __init__ calls
+
+    for a in agents:
+        a._character.start_ammo = int(args.start_ammo)
+        a._character.delta_ammo = int(args.delta_ammo)
+        #print(a)
+
+    # override env settings
+    spec = gym.spec(env_label)
+    spec._kwargs['board_size']=int(args.board_size)
+    spec._kwargs['num_wood']=int(args.num_wood)
+    spec._kwargs['num_rigid']=int(args.num_rigid)
+    spec._kwargs['num_items']=int(args.num_items)
+
+    env = make(env_label, agents, game_state_file)
+    env._num_bonus_powerups = int(args.num_bonus_powerups)
+    env._num_bonus_bombs = int(args.num_bonus_bombs)
+    env._num_bomb_drops = int(args.num_bomb_drops)
+
     training_agent = None
 
     found_training_agent=False

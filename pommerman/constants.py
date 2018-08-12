@@ -130,3 +130,4 @@ class Result(Enum):
 
 class InvalidAction(Exception):
     pass
+

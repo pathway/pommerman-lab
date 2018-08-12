@@ -55,6 +55,16 @@ def make_board(size, num_rigid=0, num_wood=0):
       board: The resulting random board.
     """
 
+
+    def randomly_place(board,piecetype):
+        while True:
+            row = random.randint(0, len(board) - 1)
+            col = random.randint(0, len(board[0]) - 1)
+            if board[row, col] != constants.Item.Passage.value:
+                continue
+            board[row, col] = piecetype
+            return (row,col)
+
     def lay_wall(value, num_left, coordinates, board):
         x, y = random.sample(coordinates, 1)[0]
         coordinates.remove((x, y))
@@ -78,38 +88,56 @@ def make_board(size, num_rigid=0, num_wood=0):
         # Set the players down. Exclude them from coordinates.
         # Agent0 is in top left. Agent1 is in bottom left.
         # Agent2 is in bottom right. Agent 3 is in top right.
-        board[1, 1] = constants.Item.Agent0.value
-        board[size - 2, 1] = constants.Item.Agent1.value
-        board[size - 2, size - 2] = constants.Item.Agent2.value
-        board[1, size - 2] = constants.Item.Agent3.value
-        agents = [(1, 1), (size - 2, 1), (1, size - 2), (size - 2, size - 2)]
-        for position in agents:
-            if position in coordinates:
-                coordinates.remove(position)
+        agent_layout='random'
+        if agent_layout == 'standard':
+            board[1, 1] = constants.Item.Agent0.value
+            board[size - 2, 1] = constants.Item.Agent1.value
+            board[size - 2, size - 2] = constants.Item.Agent2.value
+            board[1, size - 2] = constants.Item.Agent3.value
+            agents = [(1, 1), (size - 2, 1), (1, size - 2), (size - 2, size - 2)]
+            for position in agents:
+                if position in coordinates:
+                    coordinates.remove(position)
+
+        elif agent_layout=='random':
+            agents=[]
+            p =randomly_place(board,constants.Item.Agent0.value)
+            agents.append(p)
+            if p in coordinates: coordinates.remove(p)
+            p =randomly_place(board,constants.Item.Agent1.value)
+            if p in coordinates: coordinates.remove(p)
+            p =randomly_place(board,constants.Item.Agent2.value)
+            if p in coordinates: coordinates.remove(p)
+            p =randomly_place(board,constants.Item.Agent3.value)
+            if p in coordinates: coordinates.remove(p)
 
         # Exclude breathing room on either side of the agents.
-        for i in range(2, 4):
-            coordinates.remove((1, i))
-            coordinates.remove((i, 1))
-            coordinates.remove((1, size - i - 1))
-            coordinates.remove((size - i - 1, 1))
-            coordinates.remove((size - 2, size - i - 1))
-            coordinates.remove((size - i - 1, size - 2))
-            coordinates.remove((i, size - 2))
-            coordinates.remove((size - 2, i))
+        breathing_room=False
+        if breathing_room==True:
+            for i in range(2, 4):
+                coordinates.remove((1, i))
+                coordinates.remove((i, 1))
+                coordinates.remove((1, size - i - 1))
+                coordinates.remove((size - i - 1, 1))
+                coordinates.remove((size - 2, size - i - 1))
+                coordinates.remove((size - i - 1, size - 2))
+                coordinates.remove((i, size - 2))
+                coordinates.remove((size - 2, i))
 
         # Lay down wooden walls providing guaranteed passage to other agents.
-        wood = constants.Item.Wood.value
-        for i in range(4, size - 4):
-            board[1, i] = wood
-            board[size - i - 1, 1] = wood
-            board[size - 2, size - i - 1] = wood
-            board[size - i - 1, size - 2] = wood
-            coordinates.remove((1, i))
-            coordinates.remove((size - i - 1, 1))
-            coordinates.remove((size - 2, size - i - 1))
-            coordinates.remove((size - i - 1, size - 2))
-            num_wood -= 4
+        guarantee_passage=False
+        if guarantee_passage:
+            wood = constants.Item.Wood.value
+            for i in range(4, size - 4):
+                board[1, i] = wood
+                board[size - i - 1, 1] = wood
+                board[size - 2, size - i - 1] = wood
+                board[size - i - 1, size - 2] = wood
+                coordinates.remove((1, i))
+                coordinates.remove((size - i - 1, 1))
+                coordinates.remove((size - 2, size - i - 1))
+                coordinates.remove((size - i - 1, size - 2))
+                num_wood -= 4
 
         # Lay down the rigid walls.
         while num_rigid > 0:
@@ -133,8 +161,13 @@ def make_board(size, num_rigid=0, num_wood=0):
 
     return board
 
+def get_random_powerup():
+    return random.choice([
+        constants.Item.ExtraBomb, constants.Item.IncrRange,
+        constants.Item.Kick
+    ]).value
 
-def make_items(board, num_items):
+def make_items(board, curr_bombs, num_items, num_bonus_powerups):
     item_positions = {}
     while num_items > 0:
         row = random.randint(0, len(board) - 1)
@@ -144,11 +177,19 @@ def make_items(board, num_items):
         if (row, col) in item_positions:
             continue
 
-        item_positions[(row, col)] = random.choice([
-            constants.Item.ExtraBomb, constants.Item.IncrRange,
-            constants.Item.Kick
-        ]).value
+        item_positions[(row, col)] = get_random_powerup()
         num_items -= 1
+
+    while num_bonus_powerups > 0:
+        row = random.randint(0, len(board) - 1)
+        col = random.randint(0, len(board[0]) - 1)
+        if board[row, col] != constants.Item.Passage.value:
+            continue
+
+        pu = get_random_powerup()
+        board[row,col] = pu
+        num_bonus_powerups -= 1
+
     return item_positions
 
 

@@ -5,3 +5,6 @@ from .random_agent import RandomAgent
 from .simple_agent import SimpleAgent
 from .composite_agent import CompositeAgent
 from .tensorforce_agent import TensorForceAgent
+
+from .mouse_agent import MouseAgent
+

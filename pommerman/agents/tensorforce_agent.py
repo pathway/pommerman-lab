@@ -4,9 +4,10 @@ A Work-In-Progress agent using Tensorforce
 from . import BaseAgent
 from .. import characters
 from gym import spaces
-from tensorforce.agents import PPOAgent, DQNNstepAgent
+from tensorforce.agents import PPOAgent, DQNNstepAgent, DQNAgent
 import numpy as np
 from pommerman import constants
+from pommerman import pomsettings
 
 class LocalClipTransformer:
     def txf_obs(self, obs):
@@ -22,8 +23,6 @@ class LocalClipTransformer:
 from pommerman import utility
 
 class WrappedAgent(PPOAgent):
-
-    viewsize = 3
 
     # this is v0 env featurizer
     @staticmethod
@@ -85,11 +84,11 @@ class WrappedAgent(PPOAgent):
         ll = board == constants.Item.Agent3.value
         layer['Agent'+str(constants.Item.Agent3.value)] = ll.astype(int)
 
-        layer['ENEMY'] = np.zeros_like(board)
+        layer['ENEMY'] = np.zeros_like(board, dtype=np.int64)
         for e in full_obs['enemies']:
             layer['ENEMY'] += layer['Agent'+str(e.value)]
 
-        layer['ALLY'] = np.zeros_like(board)
+        layer['ALLY'] = np.zeros_like(board, dtype=np.int64)
         if full_obs['teammate'].value!= 9:
             layer['ALLY'] += layer['Agent'+str(full_obs['teammate'].value)]
 
@@ -160,7 +159,6 @@ class WrappedAgent(PPOAgent):
             #print(res)
 
         #print(res)
-
         #layer_board = np.concatenate((np.expand_dims(n, axis=0), np.expand_dims(rr.astype(int), axis=0)), axis=0)
         return res
 
@@ -170,33 +168,76 @@ class WrappedAgent(PPOAgent):
         x=obs["position"][0]
         y=obs["position"][1]
         fullboard = obs["board"]
+        board = fullboard
+
+        bomb_blast_strength = obs["bomb_blast_strength"].reshape(-1) \
+            .astype(np.float32)
+        bomb_life = obs["bomb_life"].reshape(-1).astype(np.float32)
+        position = utility.make_np_float(obs["position"])
+        ammo = utility.make_np_float([obs["ammo"]])
+        blast_strength = utility.make_np_float([obs["blast_strength"]])
+        can_kick = utility.make_np_float([obs["can_kick"]])
+        teammate = utility.make_np_float([obs["teammate"].value])
+        enemies = utility.make_np_float([e.value for e in obs["enemies"]])
 
         # print(part_board)
-        part_board = self.center_board(fullboard, constants.BOARD_SIZE, self.viewsize, x, y)
+        if int(pomsettings.pomset.args.preproc_center):
+            board = self.center_board(board, constants.BOARD_SIZE,
+                int(pomsettings.pomset.args.preproc_center_viewsize), x, y)
 
-        layer_board = self.layerize_board( obs, part_board )
-        board = layer_board.reshape(-1).astype(np.float32)
+        if int(pomsettings.pomset.args.preproc_layersep):
+            board = self.layerize_board( obs, board )
+
+        board = board.reshape(-1).astype(np.float32)
 
         # flatten the whole thing?
         #board = part_board.reshape(-1).astype(np.float32)
-
         #print(board.shape)
 
-        return np.concatenate(
-            (board,))
+        if pomsettings.pomset.args.preproc_obsitems=='BOARD':
+            return np.concatenate(
+                (board,))
+        elif pomsettings.pomset.args.preproc_obsitems=='ALL':
+            return np.concatenate(
+                (board, bomb_blast_strength, bomb_life, position, ammo,
+                    blast_strength, can_kick, teammate, enemies))
+        else:
+            return None
+
 
     @staticmethod
     def obs_space_shape():
-        #bss = constants.BOARD_SIZE ** 2
-        bss = constants.BOARD_SIZE ** 2
-        bss = (WrappedAgent.viewsize*2 + 1) ** 2
-        bss = 392   # separated layers
 
-        min_obs = [len(constants.Item)] * bss
+        # default full-size board
+        bss = constants.BOARD_SIZE ** 2
+
+        if int(pomsettings.pomset.args.preproc_center):
+            bss = (int(pomsettings.pomset.args.preproc_center_viewsize)*2 + 1) ** 2
+
+        # make a number and order the layers??
+        # or a bit vector?
+        if int(pomsettings.pomset.args.preproc_layersep):
+            TOTAL_LAYERS = 8 # ?? fetch from settings
+            bss = bss * TOTAL_LAYERS
+
+        if pomsettings.pomset.args.preproc_obsitems == 'BOARD':
+            total_size = bss
+
+        elif pomsettings.pomset.args.preproc_obsitems == 'ALL':
+            total_size = bss + (372-121)    # bss + extra (?)
+
+        else:
+            # should never happen
+            total_size = 0
+
+        print("total_size, bss :", total_size, bss )
+
+        min_obs = [0] * total_size
+        max_obs = [len(constants.Item)] * total_size
 
         # TODO: supposed to capture the min and max VALUES here...
         observation_space = spaces.Box(
-            np.array(min_obs), np.array(min_obs))
+            np.array(min_obs), np.array(max_obs))
         return observation_space
 
     '''
@@ -244,11 +285,45 @@ class TensorForceAgent(BaseAgent):
                 ],
                 #batching_capacity=5000,
                 batching_capacity=2000, # last run: 1000
-                step_optimizer=dict(type='adam', learning_rate=1e-4))
+                step_optimizer=dict(type='adam', learning_rate=4e-3))
 
             a.env = env # keep a reference to env
 
             return a
+
+
+        if self.algorithm == "dqn":
+            print("shape : ",env.observation_space.shape)
+            print("batch_capacity: ",(5000 * 32) )
+            return DQNAgent(
+                states=dict(type='float', shape=env.observation_space.shape),
+                actions=actions,
+                network=[
+                    dict(type='dense', size=32),
+                    dict(type='dense', size=32),
+                    #dict(type='dense', size=64),
+                    #dict(type='dense', size=64)
+                    ],
+                )
+
+        '''
+        update_mode=dict(
+            unit='timesteps',
+            batch_size=32,
+            frequency=4
+        ),
+        memory=dict(
+            type='replay',
+            include_next_states=True,
+            capacity=(5000 * 32)
+        ),
+        batching_capacity=50000,
+        double_q_model = True,
+        optimizer=dict(type='adam', learning_rate=1e-3)
+        '''
+
+        return None
+
 
 
         if self.algorithm == "ndqn":

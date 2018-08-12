@@ -17,12 +17,17 @@ from .. import constants
 from .. import forward_model
 from .. import graphics
 from .. import utility
+import random
 
 
 class Pomme(gym.Env):
     metadata = {
         'render.modes': ['human', 'rgb_array', 'rgb_pixel'],
     }
+
+    _num_bonus_powerups = 0
+    _num_bonus_bombs = 0
+    _num_bomb_drops = 0
 
     def __init__(self,
                  render_fps=None,
@@ -124,8 +129,39 @@ class Pomme(gym.Env):
         self._board = utility.make_board(self._board_size, self._num_rigid,
                                          self._num_wood)
 
+    def add_random_bomb(self):
+        miss = 0
+
+        row = random.randint(0, len(self._board) - 1)
+        col = random.randint(0, len(self._board[0]) - 1)
+        if self._board[row, col] != constants.Item.Passage.value:
+            miss += 1
+            if miss > 100:
+                return # protect against infinite loop if too many bombs to fit
+
+        self._board[row, col] = constants.Item.Bomb.value
+
+        agent = self._agents[random.randint(0, len(self._agents) - 1)]
+
+        #MAX_BLAST=10
+        #MAX_TICKS = 10
+        MIN_BLAST=2
+        MAX_BLAST=2
+        MAX_TICKS = 10
+        bs = random.randint(MIN_BLAST, MAX_BLAST)  # agent._blast_strength
+        bomb = characters.Bomb(agent, (row, col), random.randint(1, MAX_TICKS), bs)
+        self._bombs.append(bomb)
+
+
     def make_items(self):
-        self._items = utility.make_items(self._board, self._num_items)
+        self._items = utility.make_items(self._board, self._bombs,  self._num_items, self._num_bonus_powerups)
+
+        # now place bonus bombs
+        nbb= self._num_bonus_bombs
+        while nbb > 0:
+            self.add_random_bomb()
+            nbb -= 1
+
 
     def act(self, obs):
         agents = [agent for agent in self._agents \
@@ -157,9 +193,9 @@ class Pomme(gym.Env):
             self.set_json_info()
         else:
             self._step_count = 0
+            self._bombs = []
             self.make_board()
             self.make_items()
-            self._bombs = []
             self._flames = []
             self._powerups = []
             for agent_id, agent in enumerate(self._agents):
@@ -188,8 +224,12 @@ class Pomme(gym.Env):
             max_blast_strength=max_blast_strength)
         self._board, self._agents, self._bombs, self._items, self._flames = \
                                                                     result[:5]
-
         done = self._get_done()
+
+        if self._num_bomb_drops:
+            for i in range(0,self._num_bomb_drops):
+                self.add_random_bomb()
+
         obs = self.get_observations()
         reward = self._get_rewards()
         info = self._get_info(done, reward)

@@ -1,26 +1,26 @@
 import argparse
 import os
 from tensorforce.contrib.openai_gym import OpenAIGym
+import json
+
+def save_agent(agent,agentlabel):
+    print("Saving agent ",agentlabel)
+    agent.save_model(agentlabel+'/')
 
 
-def save_agent(agent,ss):
-    print("Saving agent ",ss)
-    agent.save_model(ss+'/')
-
-
-def load_agent(agent,ss):
+def load_agent(agent,agentlabel):
     #print(ss)
 
     # make folder, or load agent
     try:
-        os.mkdir(ss)
-        print("NEW agent ",ss)
+        os.mkdir(agentlabel)
+        print("NEW agent ",agentlabel)
     except FileExistsError:
-        print("Loading agent ",ss)
+        print("Loading agent ",agentlabel)
         try:
-            agent.restore_model(ss+'/')
+            agent.restore_model(agentlabel+'/')
         except:
-            print("FAILED loading agent ",ss)
+            print("FAILED loading agent ",agentlabel)
     return agent
 
 def get_args():
@@ -28,7 +28,7 @@ def get_args():
 	parser.add_argument("--game",
 	                    default="pommerman",
 	                    help="Game to choose.")
-	parser.add_argument("--config",
+	parser.add_argument("--env",
 	                    default="PommeFFACompetition-v0",
 	                    help="Configuration to execute. See env_ids in "
 	                         "configs.py for options.")
@@ -65,8 +65,65 @@ def get_args():
 	                         "None.")
 	parser.add_argument("--nep_per_loop", default=10, help="Num episodes per loop, default 10.")
 	parser.add_argument("--loops", default=10, help="Num loops, default 10.")
+
 	parser.add_argument("--composite_agent_ratio", default=0.0, help="Composite agent difficulty, 0.0 easy 1.0 hard.")
+
+
+	parser.add_argument("--preproc_obsitems", default='BOARD', help="Observables")
+
+	parser.add_argument("--preproc_center", default=1, help="Center input obs?")
+	parser.add_argument("--preproc_center_viewsize", default='4', help="Center: Artificial range of view")
+
+	parser.add_argument("--preproc_layersep", default=1, help="Separate input layers?")
+
+
+	# env kwargs settings
+	parser.add_argument("--num_rigid", default=36, help="Num rigid")
+	parser.add_argument("--num_wood", default=36, help="Num wood")
+	parser.add_argument("--num_items", default=20, help="Num items")
+	parser.add_argument("--board_size", default=11, help="Boardsize, default=11")
+	parser.add_argument("--num_bonus_powerups", default=20, help="Powerups just sitting around")
+	parser.add_argument("--num_bonus_bombs", default=100, help="Bombs just sitting around")
+	parser.add_argument("--num_bomb_drops", default=1, help="Extra bombs that get dropped every")
+
+	parser.add_argument("--start_ammo", default=0, help="Default starting ammo per agent")
+	parser.add_argument("--delta_ammo", default=0, help="Regen ammo per agent")
+	parser.add_argument("--shuffle_agents", default=True, help="Shuffle agent order")
+
+	parser.add_argument("--rllibconfig",
+	                    help="")
+
+	# from rllib
+	parser.add_argument(
+		"--redis-address", default=None, type=str,
+		help="The Redis address of the cluster.")
+	parser.add_argument(
+		"--ray-num-cpus", default=None, type=int,
+		help="--num-cpus to pass to Ray. This only has an affect in local mode.")
+	parser.add_argument(
+		"--ray-num-gpus", default=None, type=int,
+		help="--num-gpus to pass to Ray. This only has an affect in local mode.")
+	parser.add_argument(
+		"--experiment-name", default="default", type=str,
+		help="Name of the subdirectory under `local_dir` to put results in.")
+	#parser.add_argument(
+	#	"--env", default=None, type=str, help="The gym environment to use.")
+	parser.add_argument(
+		"--queue-trials", action='store_true',
+		help=(
+			"Whether to queue trials when the cluster does not currently have "
+			"enough resources to launch one. This should be set to True when "
+			"running on an autoscaling cluster to enable automatic scale-up."))
+	parser.add_argument(
+		"-f", "--config-file", default=None, type=str,
+		help="If specified, use config options from this file. Note that this "
+		     "overrides any trial-specific options set via flags above.")
+	parser.add_argument("--scheduler", default="FIFO", type=str,)
+	parser.add_argument("--scheduler_config", default="{}", type = json.loads,)
+
+
 	args = parser.parse_args()
+
 	return args
 
 

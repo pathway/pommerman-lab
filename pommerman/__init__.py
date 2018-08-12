@@ -18,10 +18,19 @@ def _register():
             continue
 
         config = f()
+
+        # Going to permanently set params that were hardcoded in the config.
+        # I would prefer to have these changeable by args
+        # change this to overwrite these here, based on command line settings...
+
+        kwargs = config['env_kwargs']
+        #if int(pomsettings.pomset.args.boardsize):
+        #    kwargs['board_size']= int(pomsettings.pomset.args.boardsize)
+
         gym.envs.registration.register(
             id=config['env_id'],
             entry_point=config['env_entry_point'],
-            kwargs=config['env_kwargs']
+            kwargs=kwargs
         )
         registry.append(config['env_id'])
 
@@ -47,3 +56,6 @@ def make(config_id, agent_list, game_state_file=None, render_mode='human'):
 
 
 from . import cli
+
+# This file is bullshit.  Code in __init__ means we dont have time for explicit reconfig
+# using code or arguments.

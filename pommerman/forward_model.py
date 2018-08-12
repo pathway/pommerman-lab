@@ -407,13 +407,19 @@ class ForwardModel(object):
                 # NOTE: We already set the moving direction up above.
                 bomb.position = desired_bomb_positions[num_bomb]
 
+        PRINT_AMMO = False
         for num_agent, agent in enumerate(alive_agents):
+            if PRINT_AMMO:
+                print(agent._character.ammo,agent._character.start_ammo,agent._character.delta_ammo)
             if desired_agent_positions[num_agent] != agent.position:
                 agent.move(actions[agent.agent_id])
                 if utility.position_is_powerup(curr_board, agent.position):
                     agent.pick_up(
                         constants.Item(curr_board[agent.position]),
                         max_blast_strength=max_blast_strength)
+
+        if PRINT_AMMO:
+            print("")
 
         # Explode bombs.
         exploded_map = np.zeros_like(curr_board)
@@ -587,8 +593,19 @@ class ForwardModel(object):
                 'result': constants.Result.Incomplete,
             }
 
-    @staticmethod
-    def get_rewards(agents, game_type, step_count, max_steps):
+    def get_rewards(self, agents, game_type, step_count, max_steps):
+        r = self.get_rewards_standard(agents, game_type, step_count, max_steps)
+
+        NUM_AGENTS = 4
+        r = [0] * NUM_AGENTS
+
+        # no score yet
+        REWARD_TICK_SURVIVAL = 0.1
+        r = [ REWARD_TICK_SURVIVAL] * NUM_AGENTS
+
+        return r
+
+    def get_rewards_standard(self, agents, game_type, step_count, max_steps):
 
         def any_lst_equal(lst, values):
             return any([lst == v for v in values])
