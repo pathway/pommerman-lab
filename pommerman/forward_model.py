@@ -10,6 +10,32 @@ from . import utility
 class ForwardModel(object):
     """Class for helping with the [forward] modeling of the game state."""
 
+    _tracker = False
+    _track_details=None
+    _track_agent_actions_attempted=None
+    _track_agent_actions_exec=None
+    _track_agent_actions_extra=None
+    _track_agent_actions_invalid=None
+
+    def __init__(self):
+        self._reset_tracking()
+
+    def _reset_tracking(self):
+        NUM_AGENTS = 4
+        NUM_ACTIONS = 6
+        self._track_agent_actions_attempted = np.zeros([NUM_AGENTS, NUM_ACTIONS])
+        self._track_agent_actions_exec = np.zeros([NUM_AGENTS, NUM_ACTIONS])
+        self._track_agent_actions_invalid = np.zeros([NUM_AGENTS, NUM_ACTIONS])
+
+        self._track_agent_actions_extra= []
+        self._track_agent_details = []
+
+        dic = {}
+        extra_dic={'kick':0,'kill':0,'die':0}
+        for a in range(0, NUM_AGENTS):
+            self._track_agent_details.append(dic)
+            self._track_agent_actions_extra.append(extra_dic)
+
     def run(self,
             num_times,
             board,
@@ -58,6 +84,14 @@ class ForwardModel(object):
                 board, agents, bombs, is_partially_observable, agent_view_size)
             actions = self.act(
                 agents, obs, action_space, is_communicative=is_communicative)
+
+            # RC: track actions
+            if self._tracker or True:
+                for ag_idx in range(0,len(actions)):
+                    self._track_agent_actions_attempted[ag_idx][ actions[ag_idx] ]+=1
+
+            print(self._track_agent_actions_attempted)
+
             board, agents, bombs, items, flames = self.step(
                 actions, board, agents, bombs, items, flames)
             next_obs = self.get_observations(
@@ -119,8 +153,7 @@ class ForwardModel(object):
                 ret.append(act_ex_communication(agent))
         return ret
 
-    @staticmethod
-    def step(actions,
+    def step(self,actions,
              curr_board,
              curr_agents,
              curr_bombs,
@@ -167,17 +200,35 @@ class ForwardModel(object):
             curr_board[position] = constants.Item.Passage.value
             action = actions[agent.agent_id]
 
+            # RC: track all attempted actions here
+            if self._tracker or True:
+                self._track_agent_actions_attempted[agent.agent_id][ action ]+=1
+            #print(self._track_agent_actions_attempted)
+
             if action == constants.Action.Stop.value:
+                self._track_agent_actions_exec[agent.agent_id][ constants.Action.Stop.value ]+=1
                 pass
             elif action == constants.Action.Bomb.value:
                 position = agent.position
                 if not utility.position_is_bomb(curr_bombs, position):
                     bomb = agent.maybe_lay_bomb()
                     if bomb:
+                        # succeeding in bombing
+                        self._track_agent_actions_exec[agent.agent_id][constants.Action.Bomb.value] += 1
                         curr_bombs.append(bomb)
-            elif utility.is_valid_direction(curr_board, position, action):
-                desired_agent_positions[num_agent] = agent.get_next_position(
-                    action)
+                    else:
+                        # failed to bomb
+                        self._track_agent_actions_invalid[agent.agent_id][constants.Action.Bomb.value] += 1
+
+            else:
+                vld = utility.is_valid_direction(curr_board, position, action)
+                if vld:
+                    desired_agent_positions[num_agent] = agent.get_next_position(action)
+                    self._track_agent_actions_exec[agent.agent_id][action] += 1
+                else:
+                    self._track_agent_actions_invalid[agent.agent_id][action] += 1
+
+        #print(self._track_agent_actions_invalid)
 
         # Gather desired next positions for moving bombs. Handle kicks later.
         desired_bomb_positions = [bomb.position for bomb in curr_bombs]
@@ -331,6 +382,8 @@ class ForwardModel(object):
                 agent_indexed_by_kicked_bomb[num_bomb] = num_agent
                 kicked_bomb_indexed_by_agent[num_agent] = num_bomb
                 bomb.moving_direction = direction
+
+                self._track_agent_actions_extra[agent.agent_id]['kick']+=1
                 # Bombs may still collide and we then need to reverse bomb and agent ..
             else:
                 delayed_bomb_updates.append((num_bomb, bomb.position))
@@ -414,6 +467,10 @@ class ForwardModel(object):
             if desired_agent_positions[num_agent] != agent.position:
                 agent.move(actions[agent.agent_id])
                 if utility.position_is_powerup(curr_board, agent.position):
+
+                    if self._tracker:
+                        self._track_details[agentid][powerup]
+
                     agent.pick_up(
                         constants.Item(curr_board[agent.position]),
                         max_blast_strength=max_blast_strength)
@@ -425,6 +482,9 @@ class ForwardModel(object):
         exploded_map = np.zeros_like(curr_board)
         has_new_explosions = False
 
+        # is it possible to assign credit for an explosion to a specific agent?
+        #
+
         for bomb in curr_bombs:
             bomb.tick()
             if bomb.exploded():
@@ -432,6 +492,10 @@ class ForwardModel(object):
             elif curr_board[bomb.position] == constants.Item.Flames.value:
                 bomb.fire()
                 has_new_explosions = True
+
+                # [RC] bomb caused new explosion
+                if self._tracker:
+                    self._track_details['extra_bombs'].append(1)
 
         # Chain the explosions.
         while has_new_explosions:
@@ -452,6 +516,8 @@ class ForwardModel(object):
                             break
                         exploded_map[r][c] = 1
                         if curr_board[r][c] == constants.Item.Wood.value:
+                            if self._tracker:
+                                self._track_details['wood_burned'].append(1)
                             break
 
             curr_bombs = next_bombs
@@ -459,6 +525,10 @@ class ForwardModel(object):
                 if bomb.in_range(exploded_map):
                     bomb.fire()
                     has_new_explosions = True
+
+                    # [RC] bomb caused new explosion
+                    if self._tracker:
+                        self._track_details['extra_bombs'].append(1)
 
         # Update the board's bombs.
         for bomb in curr_bombs:
@@ -474,6 +544,9 @@ class ForwardModel(object):
         # Kill agents on flames. Otherwise, update position on curr_board.
         for agent in alive_agents:
             if curr_board[agent.position] == constants.Item.Flames.value:
+                # mark death
+                self._track_agent_actions_extra[agent.agent_id]['die'] += 1
+                #self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
                 agent.die()
             else:
                 curr_board[agent.position] = utility.agent_value(agent.agent_id)
@@ -541,10 +614,13 @@ class ForwardModel(object):
     def get_done(agents, step_count, max_steps, game_type, training_agent):
         alive = [agent for agent in agents if agent.is_alive]
         alive_ids = sorted([agent.agent_id for agent in alive])
+        t_verbose=False
         if step_count >= max_steps:
+            if t_verbose: print('TERM: max steps')
             return True
         elif game_type == constants.GameType.FFA:
             if training_agent is not None and training_agent not in alive_ids:
+                if t_verbose: print('TERM: training agent died')
                 return True
             return len(alive) <= 1
         elif any([
@@ -552,6 +628,7 @@ class ForwardModel(object):
                 alive_ids == [0, 2],
                 alive_ids == [1, 3],
         ]):
+            if t_verbose: print('TERM: Team mode, and a whole team died')
             return True
         return False
 
@@ -594,16 +671,17 @@ class ForwardModel(object):
             }
 
     def get_rewards(self, agents, game_type, step_count, max_steps):
-        r = self.get_rewards_standard(agents, game_type, step_count, max_steps)
+        original_reward = self.get_rewards_standard(agents, game_type, step_count, max_steps)
 
         NUM_AGENTS = 4
-        r = [0] * NUM_AGENTS
+        r = [0.0] * NUM_AGENTS
 
         # no score yet
-        REWARD_TICK_SURVIVAL = 0.1
+        REWARD_TICK_SURVIVAL = 0.01
         r = [ REWARD_TICK_SURVIVAL] * NUM_AGENTS
 
-        return r
+        return [x + 1.0*y for x, y in zip(original_reward, r)]
+
 
     def get_rewards_standard(self, agents, game_type, step_count, max_steps):
 
@@ -612,29 +690,40 @@ class ForwardModel(object):
 
         alive_agents = [num for num, agent in enumerate(agents) \
                         if agent.is_alive]
+        r_verbose=False
         if game_type == constants.GameType.FFA:
+            #if r_verbose: print('FFA rewards')
             if len(alive_agents) == 1:
                 # An agent won. Give them +1, others -1.
+                if r_verbose: print('Single agent_win')
                 return [2 * int(agent.is_alive) - 1 for agent in agents]
             elif step_count >= max_steps:
                 # Game is over from time. Everyone gets -1.
+                if r_verbose: print('timeout. all agents lose')
                 return [-1] * 4
             else:
                 # Game running: 0 for alive, -1 for dead.
+                #if r_verbose: print('in progress...')
                 return [int(agent.is_alive) - 1 for agent in agents]
         else:
             # We are playing a team game.
+            # if r_verbose: print('Team rewards')
+
             if any_lst_equal(alive_agents, [[0, 2], [0], [2]]):
                 # Team [0, 2] wins.
+                if r_verbose: print('Team 0 win')
                 return [1, -1, 1, -1]
             elif any_lst_equal(alive_agents, [[1, 3], [1], [3]]):
                 # Team [1, 3] wins.
+                if r_verbose: print('Team 1 win')
                 return [-1, 1, -1, 1]
             elif step_count >= max_steps:
                 # Game is over by max_steps. All agents tie.
+                if r_verbose: print('Timeout: both teams lose')
                 return [-1] * 4
             elif len(alive_agents) == 0:
                 # Everyone's dead. All agents tie.
+                if r_verbose: print('All dead')
                 return [-1] * 4
             else:
                 # No team has yet won or lost.

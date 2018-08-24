@@ -81,6 +81,10 @@ class Viewer(object):
         pyglet.image.get_buffer_manager().get_color_buffer().save(path)
 
 
+# agent value like constants.Items.Agent0.value => 'agent-mouse'
+
+agent_map={}
+
 class PixelViewer(Viewer):
 
     def __init__(self,
@@ -229,6 +233,10 @@ class PommeViewer(Viewer):
         self._agent_tile_size = (board_height / 4) / board_size
         self._agent_count = len(agents)
         self._agents = agents
+
+        for a in agents:
+            agent_map[10 + a.agent_id]=a.agent_image
+
         self._game_type = game_type
         self._is_partially_observable = partially_observable
         self._agent_view_size = agent_view_size
@@ -362,7 +370,7 @@ class PommeViewer(Viewer):
             x = self.board_right(
                 x_offset=-3) - (4 - agent.agent_id) * (image_size + spacing)
             y = board_top
-            agent_image = self._resource_manager.agent_image(agent.agent_id)
+            agent_image = self._resource_manager.agent_image(agent)
             agent_image.width = image_size
             agent_image.height = image_size
             sprites.append(
@@ -394,7 +402,7 @@ class ResourceManager(object):
     def __init__(self):
         self._index_resources()
         self._load_fonts()
-        self.images = self._load_images()
+        self.images, self.images_label = self._load_images()
         self._fog_value = self._get_fog_index_value()
 
     @staticmethod
@@ -406,12 +414,13 @@ class ResourceManager(object):
     @staticmethod
     def _load_images():
         images_dict = constants.IMAGES_DICT
+        images_label_dict={}
         for i in range(0, len(images_dict)):
             image_data = images_dict[i]
             image = pyglet.resource.image(image_data['file_name'])
             images_dict[i]['image'] = image
-
-        return images_dict
+            images_label_dict[images_dict[i]['name']]= image
+        return images_dict, images_label_dict
 
     @staticmethod
     def _load_fonts():
@@ -427,10 +436,20 @@ class ResourceManager(object):
                 return id
 
     def tile_from_state_value(self, value):
+        ag=None
+        if value==constants.Item.Agent0.value: ag=self.images_label[agent_map[10]]
+        if value==constants.Item.Agent1.value: ag=self.images_label[agent_map[11]]
+        if value==constants.Item.Agent2.value: ag=self.images_label[agent_map[12]]
+        if value==constants.Item.Agent3.value: ag=self.images_label[agent_map[13]]
+        if ag: return ag
+
         return self.images[value]['image']
 
-    def agent_image(self, agent_id):
-        return self.images[agent_id + 15]['image']
+    # this agent image used for scoreboard only
+    def agent_image(self, agent):
+        if agent.agent_image in self.images_label.keys():
+            return self.images_label[agent.agent_image]
+        return self.images[agent.agent_id + 15]['image']
 
     def dead_marker(self):
         return self.images[19]['image']

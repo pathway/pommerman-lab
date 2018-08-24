@@ -5,19 +5,21 @@ import random
 from . import constants
 from . import utility
 
+DEFAULT_CAN_KICK = True
 
 class Bomber(object):
     """Container to keep the agent state."""
 
     start_ammo = 1
     delta_ammo = 1
+    agent_image = 'Agent0'
 
     def __init__(self, agent_id=None, game_type=None):
         self._game_type = game_type
         self.ammo = self.start_ammo
         self.is_alive = True
         self.blast_strength = constants.DEFAULT_BLAST_STRENGTH
-        self.can_kick = False
+        self.can_kick = DEFAULT_CAN_KICK
         if agent_id is not None:
             self.set_agent_id(agent_id)
 
@@ -70,7 +72,7 @@ class Bomber(object):
     def set_start_position(self, start_position):
         self.start_position = start_position
 
-    def reset(self, ammo=None, is_alive=True, blast_strength=None, can_kick=False):
+    def reset(self, ammo=None, is_alive=True, blast_strength=None, can_kick=DEFAULT_CAN_KICK):
         self.position = self.start_position
         self.ammo = self.start_ammo # ignore the ammo param in this call.  This allows per-agent ammo
         self.is_alive = is_alive
@@ -160,9 +162,10 @@ class Bomb(object):
 class Flame(object):
     """Container for Flame object."""
 
-    def __init__(self, position, life=2):
+    def __init__(self, position, life=2, causer=None ):
         self.position = position
         self._life = life
+        self._causer=causer
 
     def tick(self):
         self._life -= 1

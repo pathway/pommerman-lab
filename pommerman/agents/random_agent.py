@@ -1,8 +1,13 @@
 from . import BaseAgent
 #import gym.spaces.discrete
+from .. import characters
 
 class RandomAgent(BaseAgent):
     """The Random Agent that returns random actions given an action_space."""
+    agent_image = 'agent-random'
+
+    def __init__(self, character=characters.Bomber):
+        self._character = character
 
     def act(self, obs, action_space):
         return action_space.sample()

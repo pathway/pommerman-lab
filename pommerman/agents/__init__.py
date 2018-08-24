@@ -4,7 +4,9 @@ from .player_agent import PlayerAgent
 from .random_agent import RandomAgent
 from .simple_agent import SimpleAgent
 from .composite_agent import CompositeAgent
-from .tensorforce_agent import TensorForceAgent
+from .baselines_agent import BaselinesAgent
+from .artful_dodger_agent import ArtfulDodgerAgent
+from .tensorforce_agent import *
 
 from .mouse_agent import MouseAgent
 

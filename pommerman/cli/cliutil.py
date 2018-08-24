@@ -35,6 +35,8 @@ def get_args():
 	parser.add_argument("--agent_label",
 	                    default="learner-agent-01",
 	                    help="Human label for storing/loading this agent.")
+	parser.add_argument("--lr", default=0.001, help="Learning Rate")
+
 	parser.add_argument("--agents",
 	                    default="tensorforce::ppo,test::agents.SimpleAgent,"
 	                            "test::agents.SimpleAgent,test::agents.SimpleAgent",

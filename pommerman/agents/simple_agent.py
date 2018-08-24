@@ -13,6 +13,7 @@ class SimpleAgent(BaseAgent):
     """This is a baseline agent. After you can beat it, submit your agent to
     compete.
     """
+    agent_image = 'agent-simple'
 
     def __init__(self, *args, **kwargs):
         super(SimpleAgent, self).__init__(*args, **kwargs)

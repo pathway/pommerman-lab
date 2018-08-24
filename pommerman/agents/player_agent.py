@@ -65,8 +65,11 @@ class Keystate:
 class PlayerAgent(BaseAgent):
     """The Player Agent that lets the user control a character."""
 
+    agent_image='agent-player'
+
     def __init__(self, character=characters.Bomber, agent_control='arrows'):
         super(PlayerAgent, self).__init__(character)
+        self._character.agent_image = 'agent-player'
 
         ##
         # @NOTE: DO NOT move this import outside the constructor. It will

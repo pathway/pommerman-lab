@@ -50,7 +50,8 @@ file_names = [
     'Passage', 'Rigid', 'Wood', 'Bomb', 'Flames', 'Fog', 'ExtraBomb',
     'IncrRange', 'Kick', 'AgentDummy', 'Agent0', 'Agent1', 'Agent2', 'Agent3',
     'AgentDummy-No-Background', 'Agent0-No-Background', 'Agent1-No-Background',
-    'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background'
+    'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',
+    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger'
 ]
 IMAGES_DICT = {
     num: {
@@ -65,6 +66,7 @@ FONTS_FILE_NAMES = ['Cousine-Regular.ttf']
 # Human view board configurations
 BORDER_SIZE = 20
 MARGIN_SIZE = 10
+#TILE_SIZE = 100
 TILE_SIZE = 50
 BACKGROUND_COLOR = (41, 39, 51, 255)
 TILE_COLOR = (248, 221, 82, 255)

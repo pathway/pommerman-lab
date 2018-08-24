@@ -10,6 +10,7 @@ class MouseAgent(base_agent.BaseAgent):
 	""""""
 	agents = {}
 	step = 0
+	agent_image = 'agent-mouse'
 
 	def __init__(self, character=characters.Bomber):
 		self._character = character

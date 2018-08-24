@@ -83,19 +83,19 @@ def main():
     env = make(env_label, agents, game_state_file)
     env._num_bonus_powerups = int(args.num_bonus_powerups)
     env._num_bonus_bombs = int(args.num_bonus_bombs)
-    env._num_bomb_drops = int(args.num_bomb_drops)
+    env._num_bomb_drops = float(args.num_bomb_drops)
 
     training_agent = None
 
     found_training_agent=False
     for agent in agents:
-        if type(agent) == TensorForceAgent:
+        if agent.learner:   # assume only 1 agent has learner=True
             training_agent = agent
             env.set_training_agent(agent.agent_id)
             found_training_agent=True
             break
 
-    if not found_training_agent: print("ERROR: TRAINING AGENT NOT FOUND"); sys.exit(1)
+    if not found_training_agent: print("ERROR: LEARNING AGENT NOT FOUND"); sys.exit(1)
 
     if args.record_pngs_dir:
         assert not os.path.isdir(args.record_pngs_dir)
@@ -104,8 +104,12 @@ def main():
         assert not os.path.isdir(args.record_json_dir)
         os.makedirs(args.record_json_dir)
 
-    # Create a Proximal Policy Optimization agent
-    agent = training_agent.initialize(env)
+    # args.lr = pow(10.0, random.randint(-6, -4))
+    lr = float(args.lr)
+
+    # some agents need to be initialized this way (generally, learning agents)
+    print('Learning rate',lr)
+    agent = training_agent.initialize(env,lr)
 
     atexit.register(functools.partial(clean_up_agents, agents))
     wrapped_env = TransformedEnv(env, visualize=args.render)
@@ -133,19 +137,28 @@ def main():
         ss=agent_label
 
     # try to load
-    agent = load_agent(agent, ss)
+    agent.pom_load_model(ss)
 
     # continue stats where we left off
     #rdf, loop, n_eps = load_history_stats(ss)
 
     dir = ss+'/'
     csv_fn = dir + ss+'.csv'
+    cwd = os.getcwd()
+    print('CWD:',cwd)
     try:
+        try:
+            os.mkdir(ss)
+            print("NEW agent dir", ss)
+        except FileExistsError:
+            print("Existing agent dir", ss)
+        except Exception as e: print(e)
+
         rdf = pd.read_csv(csv_fn,index_col=False)
         loop = rdf['loop'].iloc[-1] +1
         n_eps = rdf['eps'].iloc[-1]
     except:
-        rdf=pd.DataFrame(columns=['loop','eps','avg_reward','opp','comp_ratio','secs','avg_steps'])
+        rdf=pd.DataFrame(columns=['loop','eps','avg_reward','opp','comp_ratio','secs','avg_steps','lr'])
         n_eps=0
         loop=0
 
@@ -154,9 +167,22 @@ def main():
 
     for i in range(0,loops):
 
+        # training run
         c1 = timeit.default_timer()
         runner.run(episodes=nep_per_loop, max_episode_timesteps=2000)
         c2 = timeit.default_timer()
+
+        delta_seconds_train = c2-c1
+        avg_reward_train = np.mean(runner.episode_rewards)
+        avg_steps_train = sum(runner.episode_timesteps) / nep_per_loop
+
+        runner.reset()
+
+        # now: evaluation run
+        c1 = timeit.default_timer()
+        runner.run(episodes=nep_per_loop, max_episode_timesteps=2000,deterministic = True)
+        c2 = timeit.default_timer()
+
         delta_seconds = c2-c1
 
         n_eps += nep_per_loop
@@ -168,7 +194,16 @@ def main():
 
         avg_steps = sum(runner.episode_timesteps) / nep_per_loop
 
-        rdf = rdf.append({'loop': loop, 'eps': n_eps, 'avg_reward':  avg_reward, 'opp': env_opp, 'comp_ratio': constants.AGENT_COMPOSITE_RATIO, 'secs': delta_seconds, 'avg_steps':avg_steps }, ignore_index=True)
+        rdf = rdf.append({'loop': loop,
+                'eps': n_eps,
+                'avg_reward':  avg_reward,  # evaluation run
+                'avg_reward_train':  avg_reward_train,  # evaluation run
+                'opp': env_opp,
+                'comp_ratio': constants.AGENT_COMPOSITE_RATIO,
+                'secs': delta_seconds,
+                'secs_train': delta_seconds_train,
+                'avg_steps':avg_steps,
+                'lr':agent.lr }, ignore_index=True)
 
         perf_q.append(avg_reward)
         if len(perf_q)>maxlen_perf_q:
@@ -200,9 +235,8 @@ def main():
         rdf.to_csv(csv_fn,index=False)
 
 
-    save_agent(agent,ss)
-
-
+    #save_agent(agent,ss)
+    agent.pom_save_model(ss)
 
     try:
         runner.close()

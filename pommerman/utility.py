@@ -67,8 +67,10 @@ def make_board(size, num_rigid=0, num_wood=0):
 
     def lay_wall(value, num_left, coordinates, board):
         x, y = random.sample(coordinates, 1)[0]
-        coordinates.remove((x, y))
-        coordinates.remove((y, x))
+        if (x, y) in coordinates:
+            coordinates.remove((x, y))
+        if (y,x) in coordinates:
+            coordinates.remove((y, x))
         board[x, y] = value
         board[y, x] = value
         num_left -= 2

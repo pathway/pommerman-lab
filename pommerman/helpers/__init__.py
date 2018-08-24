@@ -12,7 +12,7 @@ game_servers = {id_: os.getenv("PLAYGROUND_GAME_INSTANCE_%d" % id_)
 def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     agent_type, agent_control = agent_string.split("::")
 
-    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce"]
+    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines"]
 
     agent_instance = None
 
@@ -37,5 +37,12 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = eval(agent_control)()
     elif agent_type == "tensorforce":
         agent_instance = agents.TensorForceAgent(algorithm=agent_control)
+    elif agent_type == "krl":
+        agent_instance = agents.KerasRLAgent()
+    elif agent_type == "baselines":
+        agent_instance = agents.BaselinesAgent()
+    elif agent_type == "artful_dodger":
+        agent_instance = agents.ArtfulDodgerAgent()
 
     return agent_instance
+

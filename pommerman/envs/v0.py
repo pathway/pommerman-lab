@@ -147,9 +147,10 @@ class Pomme(gym.Env):
         #MAX_TICKS = 10
         MIN_BLAST=2
         MAX_BLAST=2
+        MIN_TICKS = 4
         MAX_TICKS = 10
         bs = random.randint(MIN_BLAST, MAX_BLAST)  # agent._blast_strength
-        bomb = characters.Bomb(agent, (row, col), random.randint(1, MAX_TICKS), bs)
+        bomb = characters.Bomb(agent, (row, col), random.randint(MIN_TICKS, MAX_TICKS), bs)
         self._bombs.append(bomb)
 
 
@@ -227,12 +228,22 @@ class Pomme(gym.Env):
         done = self._get_done()
 
         if self._num_bomb_drops:
-            for i in range(0,self._num_bomb_drops):
-                self.add_random_bomb()
+            bd = self._num_bomb_drops
+            while bd > 1.0:
+                for i in range(0,int(self._num_bomb_drops)):
+                    bd -= 1.0
+                    self.add_random_bomb()
+
+            if bd > 0.0:
+                if random.random() <= bd:
+                    self.add_random_bomb()
+                bd=0.0
 
         obs = self.get_observations()
         reward = self._get_rewards()
         info = self._get_info(done, reward)
+        if done and False:
+            print("REWARD:",reward,self._step_count)
 
         self._step_count += 1
         return obs, reward, done, info

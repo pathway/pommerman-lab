@@ -3,6 +3,8 @@ from .. import characters
 
 class BaseAgent:
     """Parent abstract Agent."""
+    learner = False
+    action_space = False
 
     def __init__(self, character=characters.Bomber):
         self._character = character
