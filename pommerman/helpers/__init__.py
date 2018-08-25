@@ -17,7 +17,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     agent_instance = None
 
     if agent_type == "player":
-        agent_instance = agents.PlayerAgent(agent_control=agent_control)
+        agent_instance = agents.PlayerAgentBlocking(agent_control=agent_control)
     elif agent_type == "comp":
         agent_instance = agents.CompositeAgent()
     elif agent_type == "mouse":

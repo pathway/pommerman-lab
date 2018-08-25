@@ -32,6 +32,7 @@ from time import time
 
 from . import BaseAgent
 from .. import characters
+from .. import constants
 
 REPEAT_DELAY = 0.2  # seconds
 REPEAT_INTERVAL = 0.1
@@ -134,3 +135,27 @@ class PlayerAgent(BaseAgent):
             if not self._keystate[k].fired:
                 self._action_q.append(k)
             del self._keystate[k]
+
+
+
+import click
+
+class PlayerAgentBlocking(BaseAgent):
+    """Block for keyboard input."""
+
+    agent_image='agent-player'
+
+    def __init__(self, character=characters.Bomber, agent_control='arrows'):
+        super(PlayerAgentBlocking, self).__init__(character)
+        self._character.agent_image = 'agent-player'
+
+    def act(self, obs, action_space):
+        key = click.getchar()
+        #print(key,repr(key))
+        if key=='\x1b[C': return constants.Action.Right.value
+        if key=='\x1b[D': return constants.Action.Left.value
+        if key=='\x1b[A': return constants.Action.Up.value
+        if key=='\x1b[B': return constants.Action.Down.value
+        if key==' ': return constants.Action.Bomb.value
+        return constants.Action.Stop.value
+
