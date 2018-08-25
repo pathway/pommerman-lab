@@ -51,7 +51,7 @@ file_names = [
     'IncrRange', 'Kick', 'AgentDummy', 'Agent0', 'Agent1', 'Agent2', 'Agent3',
     'AgentDummy-No-Background', 'Agent0-No-Background', 'Agent1-No-Background',
     'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',
-    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger'
+    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie'
 ]
 IMAGES_DICT = {
     num: {

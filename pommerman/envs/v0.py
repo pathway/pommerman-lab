@@ -199,10 +199,21 @@ class Pomme(gym.Env):
             self.make_items()
             self._flames = []
             self._powerups = []
+
+            debug_agent_finder=False
+            if debug_agent_finder:
+                print(self._board)
             for agent_id, agent in enumerate(self._agents):
+                if debug_agent_finder:
+                    print( utility.agent_value(agent_id) )
                 pos = np.where(self._board == utility.agent_value(agent_id))
-                row = pos[0][0]
-                col = pos[1][0]
+                try:
+                    row = pos[0][0]
+                    col = pos[1][0]
+                except:
+                    print('agent lookup failed')
+                    pass
+
                 agent.set_start_position((row, col))
                 agent.reset()
 

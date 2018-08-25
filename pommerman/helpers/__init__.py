@@ -22,6 +22,8 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.CompositeAgent()
     elif agent_type == "mouse":
         agent_instance = agents.MouseAgent()
+    elif agent_type == "zombie":
+        agent_instance = agents.ZombieAgent()
     elif agent_type == "random":
         agent_instance = agents.RandomAgent()
     elif agent_type == "docker":

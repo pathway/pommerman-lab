@@ -169,7 +169,7 @@ def main():
 
         # training run
         c1 = timeit.default_timer()
-        runner.run(episodes=nep_per_loop, max_episode_timesteps=2000)
+        runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = False)
         c2 = timeit.default_timer()
 
         delta_seconds_train = c2-c1
@@ -180,7 +180,7 @@ def main():
 
         # now: evaluation run
         c1 = timeit.default_timer()
-        runner.run(episodes=nep_per_loop, max_episode_timesteps=2000,deterministic = True)
+        runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = True)
         c2 = timeit.default_timer()
 
         delta_seconds = c2-c1

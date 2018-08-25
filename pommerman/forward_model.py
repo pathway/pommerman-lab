@@ -10,12 +10,12 @@ from . import utility
 class ForwardModel(object):
     """Class for helping with the [forward] modeling of the game state."""
 
-    _tracker = False
+    _tracker = True
     _track_details=None
-    _track_agent_actions_attempted=None
-    _track_agent_actions_exec=None
-    _track_agent_actions_extra=None
-    _track_agent_actions_invalid=None
+    _track_agent_actions_attempted=None     # actions tried to do
+    _track_agent_actions_exec=None          # actions actually executed
+    _track_agent_actions_invalid=None       # actions that could not be exec'd because they were invalid
+    _track_agent_actions_extra=None         # kicks, dies, kills, etc
 
     def __init__(self):
         self._reset_tracking()
@@ -28,13 +28,18 @@ class ForwardModel(object):
         self._track_agent_actions_invalid = np.zeros([NUM_AGENTS, NUM_ACTIONS])
 
         self._track_agent_actions_extra= []
-        self._track_agent_details = []
 
         dic = {}
-        extra_dic={'kick':0,'kill':0,'die':0}
+        extra_dic={'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
         for a in range(0, NUM_AGENTS):
-            self._track_agent_details.append(dic)
             self._track_agent_actions_extra.append(extra_dic)
+
+    def _print_tracking(self):
+        return
+        print('attempt',self._track_agent_actions_attempted)
+        print('exec',self._track_agent_actions_exec)
+        print('inv',self._track_agent_actions_invalid)
+        print('extra',self._track_agent_actions_extra)
 
     def run(self,
             num_times,
@@ -467,19 +472,30 @@ class ForwardModel(object):
             if desired_agent_positions[num_agent] != agent.position:
                 agent.move(actions[agent.agent_id])
                 if utility.position_is_powerup(curr_board, agent.position):
-
-                    if self._tracker:
-                        self._track_details[agentid][powerup]
-
                     agent.pick_up(
                         constants.Item(curr_board[agent.position]),
                         max_blast_strength=max_blast_strength)
+
+                    if self._tracker:
+                        it = constants.Item(curr_board[agent.position])
+                        self._track_agent_actions_extra[agent.agent_id]['pu_all']+=1
+                        if it==constants.Item.ExtraBomb:
+                            self._track_agent_actions_extra[agent.agent_id]['pu_am']+=1
+                        if it==constants.Item.Kick:
+                            self._track_agent_actions_extra[agent.agent_id]['pu_kick']+=1
+                        if it==constants.Item.IncrRange:
+                            self._track_agent_actions_extra[agent.agent_id]['pu_rng']+=1
 
         if PRINT_AMMO:
             print("")
 
         # Explode bombs.
         exploded_map = np.zeros_like(curr_board)
+        exploded_map_killer = np.full_like(curr_board,-1)
+        # NOTE: exploded_map_killer shows who laid the bomb that caused this flame.
+        # but if bomb A caused this bomb B to go off, bomb B bomber is called the killer here.
+        # exploded_map_killer needs to be persistent across steps... its not yet
+
         has_new_explosions = False
 
         # is it possible to assign credit for an explosion to a specific agent?
@@ -495,7 +511,8 @@ class ForwardModel(object):
 
                 # [RC] bomb caused new explosion
                 if self._tracker:
-                    self._track_details['extra_bombs'].append(1)
+                    #self._track_details['extra_bombs'].append(1)
+                    pass
 
         # Chain the explosions.
         while has_new_explosions:
@@ -513,11 +530,14 @@ class ForwardModel(object):
                             [r >= 0, c >= 0, r < board_size, c < board_size]):
                             break
                         if curr_board[r][c] == constants.Item.Rigid.value:
+                            # flame blocked by rigid
                             break
                         exploded_map[r][c] = 1
+                        killer_agent_id = bomb.bomber.agent_id
+                        exploded_map_killer[r][c]=killer_agent_id
                         if curr_board[r][c] == constants.Item.Wood.value:
                             if self._tracker:
-                                self._track_details['wood_burned'].append(1)
+                                self._track_agent_actions_extra[killer_agent_id]['wood_burn'] += 1
                             break
 
             curr_bombs = next_bombs
@@ -528,7 +548,9 @@ class ForwardModel(object):
 
                     # [RC] bomb caused new explosion
                     if self._tracker:
-                        self._track_details['extra_bombs'].append(1)
+                        #self._track_details['extra_bombs'].append(1)
+                        #not sure how to track who caused this
+                        pass
 
         # Update the board's bombs.
         for bomb in curr_bombs:
@@ -537,7 +559,7 @@ class ForwardModel(object):
         # Update the board's flames.
         flame_positions = np.where(exploded_map == 1)
         for row, col in zip(flame_positions[0], flame_positions[1]):
-            curr_flames.append(characters.Flame((row, col)))
+            curr_flames.append(characters.Flame((row, col), exploded_map_killer[row][col])  )
         for flame in curr_flames:
             curr_board[flame.position] = constants.Item.Flames.value
 
@@ -546,10 +568,33 @@ class ForwardModel(object):
             if curr_board[agent.position] == constants.Item.Flames.value:
                 # mark death
                 self._track_agent_actions_extra[agent.agent_id]['die'] += 1
-                #self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
+                killer_agent_id = exploded_map_killer[agent.position]
+                try:
+                    self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
+                except:
+                    #print('killer tracking failed',killer_agent_id,agent.position)
+                    #print('killermap',exploded_map_killer)
+                    '''
+                    killer tracking failed 255 (8, 8)
+killermap [[255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]
+ [255 255 255 255 255 255 255 255 255 255 255]]
+
+                    '''
+                    pass
                 agent.die()
             else:
                 curr_board[agent.position] = utility.agent_value(agent.agent_id)
+
+        self._print_tracking()
 
         return curr_board, curr_agents, curr_bombs, curr_items, curr_flames
 
@@ -671,16 +716,54 @@ class ForwardModel(object):
             }
 
     def get_rewards(self, agents, game_type, step_count, max_steps):
-        original_reward = self.get_rewards_standard(agents, game_type, step_count, max_steps)
+        gamescore_reward = self.get_rewards_standard(agents, game_type, step_count, max_steps)
 
         NUM_AGENTS = 4
-        r = [0.0] * NUM_AGENTS
+        r_total = [0.0] * NUM_AGENTS
 
-        # no score yet
-        REWARD_TICK_SURVIVAL = 0.01
-        r = [ REWARD_TICK_SURVIVAL] * NUM_AGENTS
+        rr='simple1'
+        if rr=='full':
+            R_FACTOR_TICK_SURVIVAL = 0.01
+            R_FACTORS_EXTRA={'kick':0.01,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 }
+            R_FACTOR_INVALID=-0.01
+            R_FACTOR_ATTEMPTS=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ]
+        if rr=='simple1':
+            R_FACTOR_TICK_SURVIVAL = 0.00  # incentivize long survival
+            R_FACTORS_EXTRA = {'kick': 0.0, 'kill': 0.5, 'die': -2.0, 'pu_all': 0.2, 'pu_kick': 0.0, 'pu_am': 0,
+                               'pu_rng': 0, 'wood_burn': 0.0} # incentivize specific behaviour
+            R_FACTOR_INVALID = -0.01 # penalize invalid moves
+            #R_FACTOR_ATTEMPTS=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ]
+            R_FACTOR_ATTEMPTS=[-0.02, 0.0, 0.0, 0.0, 0.0, 0.0, ] # penalize not moving
 
-        return [x + 1.0*y for x, y in zip(original_reward, r)]
+        r_shaped = [0.0] * NUM_AGENTS
+
+
+        for ag in range(0,len(agents)):
+            attempt=self._track_agent_actions_attempted[ag]
+            exec=self._track_agent_actions_exec[ag]
+            invalid=self._track_agent_actions_invalid[ag]
+            extra=self._track_agent_actions_extra[ag]
+
+            r_extra = 0.0
+            for k in R_FACTORS_EXTRA.keys():
+                r_extra += R_FACTORS_EXTRA[k] * extra[k]
+
+            r_invalid=0
+            for ind in range(0,len(invalid)):
+                r_invalid += invalid[ind] * R_FACTOR_INVALID
+
+            r_attempt=0
+            for ind in range(0,len(invalid)):
+                r_attempt += attempt[ind] * R_FACTOR_ATTEMPTS[ind]
+
+            r_shaped[ag] = r_extra + r_invalid + r_attempt + R_FACTOR_TICK_SURVIVAL
+
+            #{'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
+            r_total[ag] = r_shaped[ag]  # + gamescore_reward[ag]
+
+        self._reset_tracking()
+
+        return r_total
 
 
     def get_rewards_standard(self, agents, game_type, step_count, max_steps):
