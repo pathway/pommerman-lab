@@ -1,5 +1,3 @@
-tensorforce
-tensorflow
 keras
 keras-rl
 docker~=3.1
