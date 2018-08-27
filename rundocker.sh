@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 pipenv shell
-python -m pommerman.cli.train_with_tensorforce  --agents=agents.DockerAgent::test-docker-agent,test::agents.RandomAgent,test::agents.RandomAgent,test::agents.RandomAgent  --config=PommeFFACompetition-v0
+docker build -t docker-agent .
+python -m pommerman.cli.run_battle --agents=test::agents.SimpleAgent,docker::docker-agent,test::agents.SimpleAgent,test::agents.SimpleAgent --config=PommeFFACompetition-v0
