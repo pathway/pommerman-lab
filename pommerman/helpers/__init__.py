@@ -12,7 +12,8 @@ game_servers = {id_: os.getenv("PLAYGROUND_GAME_INSTANCE_%d" % id_)
 def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     agent_type, agent_control = agent_string.split("::")
 
-    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines"]
+    assert agent_type in ["comp", "player", "random", "docker", "test",
+                          "tensorforce", "krl", "baselines"]
 
     agent_instance = None
 
@@ -27,7 +28,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     elif agent_type == "random":
         agent_instance = agents.RandomAgent()
     elif agent_type == "docker":
-        port = agent_id + 1000
+        port = 10080 # This is the port currently exposed in Dockerfile
         if not use_game_servers:
             server = 'http://localhost'
         else:

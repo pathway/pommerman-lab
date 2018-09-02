@@ -26,8 +26,7 @@ class DockerAgent(BaseAgent):
         self._docker_client = docker_client
         if not self._docker_client:
             self._docker_client = docker.from_env()
-            self._docker_client.login(os.getenv("PLAYGROUND_DOCKER_LOGIN"),
-                                      os.getenv("PLAYGROUND_DOCKER_PASSWORD"))
+            # No login or password used
 
         self._acknowledged = False # Becomes True when the container is ready.
         self._server = server
