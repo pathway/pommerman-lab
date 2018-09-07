@@ -35,7 +35,8 @@ def get_args():
 	parser.add_argument("--agent_label",
 	                    default="learner-agent-01",
 	                    help="Human label for storing/loading this agent.")
-	parser.add_argument("--lr", default=0.001, help="Learning Rate")
+	parser.add_argument("--lr", default=0.0001, help="Learning Rate")
+	parser.add_argument("--rewards", default='std', help="Rewards system")
 
 	parser.add_argument("--agents",
 	                    default="tensorforce::ppo,test::agents.SimpleAgent,"
@@ -71,7 +72,7 @@ def get_args():
 	parser.add_argument("--composite_agent_ratio", default=0.0, help="Composite agent difficulty, 0.0 easy 1.0 hard.")
 
 
-	parser.add_argument("--preproc_obsitems", default='BOARD', help="Observables")
+	parser.add_argument("--preproc_obsitems", default='ALL', help="Observables")
 
 	parser.add_argument("--preproc_center", default=1, help="Center input obs?")
 	parser.add_argument("--preproc_center_viewsize", default='4', help="Center: Artificial range of view")
@@ -84,13 +85,13 @@ def get_args():
 	parser.add_argument("--num_wood", default=36, help="Num wood")
 	parser.add_argument("--num_items", default=20, help="Num items")
 	parser.add_argument("--board_size", default=11, help="Boardsize, default=11")
-	parser.add_argument("--num_bonus_powerups", default=20, help="Powerups just sitting around")
-	parser.add_argument("--num_bonus_bombs", default=100, help="Bombs just sitting around")
-	parser.add_argument("--num_bomb_drops", default=1, help="Extra bombs that get dropped every")
+	parser.add_argument("--num_bonus_powerups", default=0, help="Powerups just sitting around")
+	parser.add_argument("--num_bonus_bombs", default=0, help="Bombs just sitting around")
+	parser.add_argument("--num_bomb_drops", default=0, help="Extra bombs that get dropped every")
 
-	parser.add_argument("--start_ammo", default=0, help="Default starting ammo per agent")
-	parser.add_argument("--delta_ammo", default=0, help="Regen ammo per agent")
-	parser.add_argument("--shuffle_agents", default=True, help="Shuffle agent order")
+	parser.add_argument("--start_ammo", default=1, help="Default starting ammo per agent")
+	parser.add_argument("--delta_ammo", default=1, help="Regen ammo per agent")
+	parser.add_argument("--shuffle_agents", default=False, help="Shuffle agent order")
 
 	parser.add_argument("--rllibconfig",
 	                    help="")

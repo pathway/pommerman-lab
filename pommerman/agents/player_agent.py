@@ -139,6 +139,7 @@ class PlayerAgent(BaseAgent):
 
 
 import click
+# pip install click
 
 class PlayerAgentBlocking(BaseAgent):
     """Block for keyboard input."""

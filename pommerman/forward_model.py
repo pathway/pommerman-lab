@@ -16,6 +16,9 @@ class ForwardModel(object):
     _track_agent_actions_exec=None          # actions actually executed
     _track_agent_actions_invalid=None       # actions that could not be exec'd because they were invalid
     _track_agent_actions_extra=None         # kicks, dies, kills, etc
+    _reward_system = 'std'
+
+    r_cum={}
 
     def __init__(self):
         self._reset_tracking()
@@ -721,45 +724,93 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         NUM_AGENTS = 4
         r_total = [0.0] * NUM_AGENTS
 
-        rr='simple1'
-        if rr=='full':
-            R_FACTOR_TICK_SURVIVAL = 0.01
-            R_FACTORS_EXTRA={'kick':0.01,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 }
-            R_FACTOR_INVALID=-0.01
-            R_FACTOR_ATTEMPTS=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ]
-        if rr=='simple1':
-            R_FACTOR_TICK_SURVIVAL = 0.00  # incentivize long survival
-            R_FACTORS_EXTRA = {'kick': 0.0, 'kill': 0.5, 'die': -2.0, 'pu_all': 0.2, 'pu_kick': 0.0, 'pu_am': 0,
-                               'pu_rng': 0, 'wood_burn': 0.0} # incentivize specific behaviour
-            R_FACTOR_INVALID = -0.01 # penalize invalid moves
-            #R_FACTOR_ATTEMPTS=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ]
-            R_FACTOR_ATTEMPTS=[-0.02, 0.0, 0.0, 0.0, 0.0, 0.0, ] # penalize not moving
+        rr=self._reward_system
+        #print(rr)
+        reward_systems={}
+        reward_systems['std'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.0,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':0.00,
+            'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 1.0,
+              }
 
+        reward_systems['shaped-001'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.02,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':1.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':-0.1,
+            'R_FACTOR_ATTEMPTS':[-0.1, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 10.0,
+              }
+        reward_systems['survival-time'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.005,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':0.00,
+            'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+        reward_systems['survive-valid-nogamescore-mix1'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.005,
+            'R_FACTORS_EXTRA':{'kick':0.01,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
+            'R_FACTOR_INVALID':-0.01,
+            'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+        reward_systems['anxious-valid-nogamescore-mix2'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.00,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':-0.01,
+            'R_FACTOR_ATTEMPTS':[-0.02, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+
+        r=reward_systems[rr]
         r_shaped = [0.0] * NUM_AGENTS
 
 
         for ag in range(0,len(agents)):
+
+            # get counts of various events
             attempt=self._track_agent_actions_attempted[ag]
             exec=self._track_agent_actions_exec[ag]
             invalid=self._track_agent_actions_invalid[ag]
             extra=self._track_agent_actions_extra[ag]
 
             r_extra = 0.0
-            for k in R_FACTORS_EXTRA.keys():
-                r_extra += R_FACTORS_EXTRA[k] * extra[k]
+            for k in r['R_FACTORS_EXTRA'].keys():
+                r_extra += r['R_FACTORS_EXTRA'][k] * extra[k]
+                '''
+                if not 'R_FACTORS_EXTRA' in self.r_cum:
+                    self.r_cum['R_FACTORS_EXTRA']={}
+                if not k in self.r_cum['R_FACTORS_EXTRA']:
+                    self.r_cum['R_FACTORS_EXTRA'][k]=0.0
+                    self.r_cum['R_FACTORS_EXTRA'][k] += r['R_FACTORS_EXTRA'][k]
+                '''
 
             r_invalid=0
             for ind in range(0,len(invalid)):
-                r_invalid += invalid[ind] * R_FACTOR_INVALID
+                r_invalid += invalid[ind] * r['R_FACTOR_INVALID']
+                '''
+                if not 'R_FACTOR_INVALID' in self.r_cum:
+                    self.r_cum['R_FACTOR_INVALID']=[]
+                if not k in self.r_cum['R_FACTOR_INVALID']:
+                    self.r_cum['R_FACTOR_INVALID'][k]=0.0
+                self.r_cum['R_FACTOR_INVALID'][k] += r['R_FACTOR_INVALID']
+                '''
 
             r_attempt=0
             for ind in range(0,len(invalid)):
-                r_attempt += attempt[ind] * R_FACTOR_ATTEMPTS[ind]
+                r_attempt += attempt[ind] * r['R_FACTOR_ATTEMPTS'][ind]
 
-            r_shaped[ag] = r_extra + r_invalid + r_attempt + R_FACTOR_TICK_SURVIVAL
+            '''
+            self.r_cum['R_FACTOR_TICK_SURVIVAL'] += r['R_FACTOR_TICK_SURVIVAL']
+            self.r_cum['R_FACTOR_GAMESCORE'] += r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
+            #self.r_cum['R_TOTAL'] += r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
+            '''
+            r_shaped[ag] = r_extra + r_invalid + r_attempt + r['R_FACTOR_TICK_SURVIVAL']
 
             #{'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
-            r_total[ag] = r_shaped[ag]  # + gamescore_reward[ag]
+            r_total[ag] = r_shaped[ag]  +  r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
 
         self._reset_tracking()
 

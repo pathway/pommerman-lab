@@ -107,15 +107,22 @@ def make_board(size, num_rigid=0, num_wood=0):
             p =randomly_place(board,constants.Item.Agent0.value)
             agents.append(p)
             if p in coordinates: coordinates.remove(p)
+
             p =randomly_place(board,constants.Item.Agent1.value)
+            agents.append(p)
             if p in coordinates: coordinates.remove(p)
+
             p =randomly_place(board,constants.Item.Agent2.value)
+            agents.append(p)
             if p in coordinates: coordinates.remove(p)
+
             p =randomly_place(board,constants.Item.Agent3.value)
+            agents.append(p)
             if p in coordinates: coordinates.remove(p)
 
         # Exclude breathing room on either side of the agents.
-        breathing_room=True # RC
+        breathing_room=False # RC
+
         if breathing_room==True:
             for i in range(2, 4):
                 coordinates.remove((1, i))
@@ -128,7 +135,8 @@ def make_board(size, num_rigid=0, num_wood=0):
                 coordinates.remove((size - 2, i))
 
         # Lay down wooden walls providing guaranteed passage to other agents.
-        guarantee_passage=True # RC
+        guarantee_passage=False # RC
+
         if guarantee_passage:
             wood = constants.Item.Wood.value
             for i in range(4, size - 4):

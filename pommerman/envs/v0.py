@@ -210,11 +210,11 @@ class Pomme(gym.Env):
                 try:
                     row = pos[0][0]
                     col = pos[1][0]
+                    agent.set_start_position((row, col))
                 except:
                     print('agent lookup failed')
                     pass
 
-                agent.set_start_position((row, col))
                 agent.reset()
 
         return self.get_observations()

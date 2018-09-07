@@ -84,13 +84,14 @@ def main():
     env._num_bonus_powerups = int(args.num_bonus_powerups)
     env._num_bonus_bombs = int(args.num_bonus_bombs)
     env._num_bomb_drops = float(args.num_bomb_drops)
+    env.model._reward_system = args.rewards
 
-    training_agent = None
+    training_agent_factory = None
 
     found_training_agent=False
     for agent in agents:
         if agent.learner:   # assume only 1 agent has learner=True
-            training_agent = agent
+            training_agent_factory = agent
             env.set_training_agent(agent.agent_id)
             found_training_agent=True
             break
@@ -109,35 +110,27 @@ def main():
 
     # some agents need to be initialized this way (generally, learning agents)
     print('Learning rate',lr)
-    agent = training_agent.initialize(env,lr)
+    training_agent = training_agent_factory.initialize(env,lr)
 
     atexit.register(functools.partial(clean_up_agents, agents))
     wrapped_env = TransformedEnv(env, visualize=args.render)
 
-    runner = Runner(agent=agent, environment=wrapped_env)
-
-    envlabel = 'ffa-po'
-    rl_lib = 'tfc'      # tensorforce
-    agent_algo = 'ppo'  # algo
-    agent_net = '6464'    # architecture
-    board_size = '9'    # read actual board size please
-    env_opp = 'comp'   # opponent agents
-
+    agent_runner = training_agent_factory.get_runner(wrapped_env)
 
     maxlen_perf_q = 3
     perf_q = collections.deque()
 
     constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
 
-    ss = 'E'+envlabel+'_L'+rl_lib+'_A'+agent_algo+'_N'+agent_net+'_B'+board_size+'_O'+env_opp
-
     agent_label = args.agent_label
     if agent_label:
         #ss+='_'+agent_label
         ss=agent_label
+    else:
+        ss = 'agent-saved-test'
 
     # try to load
-    agent.pom_load_model(ss)
+    training_agent.pom_load_model(ss)
 
     # continue stats where we left off
     #rdf, loop, n_eps = load_history_stats(ss)
@@ -158,7 +151,9 @@ def main():
         loop = rdf['loop'].iloc[-1] +1
         n_eps = rdf['eps'].iloc[-1]
     except:
-        rdf=pd.DataFrame(columns=['loop','eps','avg_reward','opp','comp_ratio','secs','avg_steps','lr'])
+        rdf=pd.DataFrame(columns=['loop','eps', 'avg_reward_det','avg_steps_det','secs_det',
+            'avg_reward_nondet','avg_steps_nondet','secs_nondet',
+            'lr','epsilon'])
         n_eps=0
         loop=0
 
@@ -169,48 +164,50 @@ def main():
 
         # training run
         c1 = timeit.default_timer()
-        runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = False)
+        agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = True)
         c2 = timeit.default_timer()
-
-        delta_seconds_train = c2-c1
-        avg_reward_train = np.mean(runner.episode_rewards)
-        avg_steps_train = sum(runner.episode_timesteps) / nep_per_loop
-
-        runner.reset()
+        delta_seconds_det= c2-c1
+        avg_reward_det = np.mean(agent_runner.episode_rewards)
+        avg_steps_det= sum(agent_runner.episode_timesteps) / nep_per_loop
+        agent_runner.reset()
 
         # now: evaluation run
         c1 = timeit.default_timer()
-        runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = True)
+        agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = False)
         c2 = timeit.default_timer()
-
-        delta_seconds = c2-c1
+        delta_seconds_nondet = c2-c1
+        avg_reward_nondet = np.mean(agent_runner.episode_rewards)
+        avg_steps_nondet = sum(agent_runner.episode_timesteps) / nep_per_loop
+        agent_runner.reset()
 
         n_eps += nep_per_loop
 
-        avg_reward = np.mean(runner.episode_rewards)
-        print("Rewards: ", avg_reward, runner.episode_rewards)
-        #print("Timesteps: ", runner.episode_timesteps)
-        #print("Times: ",runner.episode_times)
+        print("Rewards: ", avg_reward_nondet, agent_runner.episode_rewards)
+        #print("Timesteps: ", agent_runner.episode_timesteps)
+        #print("Times: ",agent_runner.episode_times)
 
-        avg_steps = sum(runner.episode_timesteps) / nep_per_loop
+        if not hasattr(training_agent, 'epsilon_current'):
+            training_agent.epsilon_current=-1.0
 
         rdf = rdf.append({'loop': loop,
                 'eps': n_eps,
-                'avg_reward':  avg_reward,  # evaluation run
-                'avg_reward_train':  avg_reward_train,  # evaluation run
-                'opp': env_opp,
-                'comp_ratio': constants.AGENT_COMPOSITE_RATIO,
-                'secs': delta_seconds,
-                'secs_train': delta_seconds_train,
-                'avg_steps':avg_steps,
-                'lr':agent.lr }, ignore_index=True)
 
-        perf_q.append(avg_reward)
+                'avg_reward_det':  avg_reward_det,  # evaluation run
+                'secs_det': delta_seconds_det,
+                'avg_steps_det': avg_steps_det,
+
+                'avg_reward_nondet':  avg_reward_nondet,  # evaluation run
+                'secs_nondet': delta_seconds_nondet,
+                'avg_steps_nondet': avg_steps_nondet,
+
+                'lr':training_agent.lr,
+                'epsilon': training_agent.epsilon_current }, ignore_index=True)
+
+        '''
+        perf_q.append(avg_reward_det)
         if len(perf_q)>maxlen_perf_q:
             perf_q.popleft()
-
         ratio_ratio = 0.95
-
         if len(perf_q)==maxlen_perf_q:
             recent_avg_reward = mean(perf_q)
             recent_min_avg_reward = min(perf_q)
@@ -226,9 +223,9 @@ def main():
                 print('COMPOSITE_AGENT: DEC constants.AGENT_COMPOSITE_RATIO to ',
                       constants.AGENT_COMPOSITE_RATIO)
                 perf_q.clear()
+        '''
 
         loop+=1
-        runner.reset()
         print(rdf)
 
         # update stats log
@@ -236,10 +233,10 @@ def main():
 
 
     #save_agent(agent,ss)
-    agent.pom_save_model(ss)
+    training_agent.pom_save_model(ss)
 
     try:
-        runner.close()
+        agent_runner.close()
     except AttributeError as e:
         pass
 
