@@ -37,6 +37,7 @@ setup(name='pommerman',
       ],
       packages=find_packages(),
       package_data = {'pommerman' : files },
+      dependency_links=["http://github.com/openai/baselines.git@master#egg=baselines"],
       install_requires=install_requires,
       extras_require={
         'extras': extras_require # @TODO this might need refinement

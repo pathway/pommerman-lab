@@ -16,21 +16,20 @@ import docker
 from tensorforce.execution import Runner
 import gym
 
-from .. import helpers, make
-from ..agents import TensorForceAgent
+from pommerman import helpers, make
+from pommerman.agents import TensorForceAgent
 
 import numpy as np
 
-from ..cli.cliutil import *
+from pommerman.cli.cliutil import *
 
 client = docker.from_env()
-
 
 
 def main():
     args = get_args()
 
-    config = args.config
+    config = args.config_file
     record_pngs_dir = args.record_pngs_dir
     record_json_dir = args.record_json_dir
     agent_env_vars = args.agent_env_vars

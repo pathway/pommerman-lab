@@ -6,7 +6,7 @@ from .simple_agent import SimpleAgent
 from .mouse_agent import MouseAgent
 from .zombie_agent import ZombieAgent
 from .composite_agent import CompositeAgent
-from .baselines_agent import BaselinesAgent
+# from .baselines_agent import BaselinesAgent
 from .artful_dodger_agent import ArtfulDodgerAgent
 from .tensorforce_agent import *
 
