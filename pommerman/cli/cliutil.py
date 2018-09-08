@@ -43,6 +43,9 @@ def get_args():
 	                            "test::agents.SimpleAgent,test::agents.SimpleAgent",
 	                    help="Comma delineated list of agent types and docker "
 	                         "locations to run the agents.")
+	parser.add_argument("--agent_layout",default='standard',help='Agent layout: random, standard, TODO: add shuffle_corners')
+	parser.add_argument("--agent_breath",default=True,help='Give agents breathing room at start?')
+	parser.add_argument("--agent_passage",default=True,help='Give agents wooden passages?')
 	parser.add_argument("--agent_env_vars",
 	                    help="Comma delineated list of agent environment vars "
 	                         "to pass to Docker. This is only for the Docker Agent."

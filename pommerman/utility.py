@@ -8,7 +8,7 @@ from gym import spaces
 import numpy as np
 
 from . import constants
-
+from . import pomsettings
 
 class PommermanJSONEncoder(json.JSONEncoder):
 
@@ -90,7 +90,8 @@ def make_board(size, num_rigid=0, num_wood=0):
         # Set the players down. Exclude them from coordinates.
         # Agent0 is in top left. Agent1 is in bottom left.
         # Agent2 is in bottom right. Agent 3 is in top right.
-        agent_layout='standard' # RC
+
+        agent_layout = pomsettings.pomset.args.agent_layout
 
         if agent_layout == 'standard':
             board[1, 1] = constants.Item.Agent0.value
@@ -98,6 +99,37 @@ def make_board(size, num_rigid=0, num_wood=0):
             board[size - 2, size - 2] = constants.Item.Agent2.value
             board[1, size - 2] = constants.Item.Agent3.value
             agents = [(1, 1), (size - 2, 1), (1, size - 2), (size - 2, size - 2)]
+            for position in agents:
+                if position in coordinates:
+                    coordinates.remove(position)
+
+        elif agent_layout == 'corner_shuffle':
+            agent_val_index={ 0:constants.Item.Agent0.value,
+                1: constants.Item.Agent1.value,
+                2: constants.Item.Agent2.value,
+                3: constants.Item.Agent3.value,}
+
+            corner_coords={
+                0: (1,1),
+                1: (size - 2, 1),
+                2: (size - 2, size - 2),
+                3: (1, size - 2),
+            }
+
+            locs={}
+
+            agent_final_coords=[None]*4 # final coordinates by agent num
+            agent_order = list(agent_val_index.keys())
+            print('agent_order:',agent_order)
+            random.shuffle(agent_order)
+            agent_order.index(0) # which order is agent0?
+
+            for idx,oo in enumerate(agent_order):
+                coord = corner_coords[idx]
+                agent_final_coords[oo]=coord
+                board[coord[0], coord[1]] = agent_val_index[oo]
+
+            agents = agent_final_coords
             for position in agents:
                 if position in coordinates:
                     coordinates.remove(position)
@@ -121,7 +153,7 @@ def make_board(size, num_rigid=0, num_wood=0):
             if p in coordinates: coordinates.remove(p)
 
         # Exclude breathing room on either side of the agents.
-        breathing_room=False # RC
+        breathing_room = pomsettings.pomset.args.agent_breath
 
         if breathing_room==True:
             for i in range(2, 4):
@@ -135,7 +167,7 @@ def make_board(size, num_rigid=0, num_wood=0):
                 coordinates.remove((size - 2, i))
 
         # Lay down wooden walls providing guaranteed passage to other agents.
-        guarantee_passage=False # RC
+        guarantee_passage = pomsettings.pomset.args.agent_passage
 
         if guarantee_passage:
             wood = constants.Item.Wood.value
