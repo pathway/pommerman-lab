@@ -60,21 +60,24 @@ def make_board(size, num_rigid=0, num_wood=0):
         while True:
             row = random.randint(0, len(board) - 1)
             col = random.randint(0, len(board[0]) - 1)
-            if board[row, col] != constants.Item.Passage.value:
-                continue
-            board[row, col] = piecetype
-            return (row,col)
+            if board[row, col] == constants.Item.Passage.value:
+                board[row, col] = piecetype
+                return board,(row,col)
 
     def lay_wall(value, num_left, coordinates, board):
-        x, y = random.sample(coordinates, 1)[0]
-        if (x, y) in coordinates:
-            coordinates.remove((x, y))
-        if (y,x) in coordinates:
-            coordinates.remove((y, x))
-        board[x, y] = value
-        board[y, x] = value
-        num_left -= 2
-        return num_left
+        while True:
+            x, y = random.sample(coordinates, 1)[0]
+            if board[x, y]!=0 or board[y, x]!=0:
+                continue
+            if (x, y) in coordinates:
+                coordinates.remove((x, y))
+            if (y,x) in coordinates:
+                coordinates.remove((y, x))
+            if board[x, y]==0 and board[y, x]==0:
+                board[x, y] = value
+                board[y, x] = value
+                num_left -= 2
+                return num_left
 
     def make(size, num_rigid, num_wood):
         # Initialize everything as a passage.
@@ -120,7 +123,7 @@ def make_board(size, num_rigid=0, num_wood=0):
 
             agent_final_coords=[None]*4 # final coordinates by agent num
             agent_order = list(agent_val_index.keys())
-            print('agent_order:',agent_order)
+            #print('agent_order:',agent_order)
             random.shuffle(agent_order)
             agent_order.index(0) # which order is agent0?
 
@@ -136,24 +139,27 @@ def make_board(size, num_rigid=0, num_wood=0):
 
         elif agent_layout=='random':
             agents=[]
-            p =randomly_place(board,constants.Item.Agent0.value)
+            board,p =randomly_place(board,constants.Item.Agent0.value)
             agents.append(p)
             if p in coordinates: coordinates.remove(p)
 
-            p =randomly_place(board,constants.Item.Agent1.value)
+            board, p =randomly_place(board,constants.Item.Agent1.value)
             agents.append(p)
             if p in coordinates: coordinates.remove(p)
 
-            p =randomly_place(board,constants.Item.Agent2.value)
+            board, p =randomly_place(board,constants.Item.Agent2.value)
             agents.append(p)
             if p in coordinates: coordinates.remove(p)
 
-            p =randomly_place(board,constants.Item.Agent3.value)
+            board, p =randomly_place(board,constants.Item.Agent3.value)
             agents.append(p)
             if p in coordinates: coordinates.remove(p)
+
+        #print('board')
+        #print(board)
 
         # Exclude breathing room on either side of the agents.
-        breathing_room = pomsettings.pomset.args.agent_breath
+        breathing_room = pomsettings.pomset.args.agent_breath  == 'True'
 
         if breathing_room==True:
             for i in range(2, 4):
@@ -167,7 +173,7 @@ def make_board(size, num_rigid=0, num_wood=0):
                 coordinates.remove((size - 2, i))
 
         # Lay down wooden walls providing guaranteed passage to other agents.
-        guarantee_passage = pomsettings.pomset.args.agent_passage
+        guarantee_passage = pomsettings.pomset.args.agent_passage == 'True'
 
         if guarantee_passage:
             wood = constants.Item.Wood.value

@@ -417,13 +417,13 @@ class DopamineBridgedAgent_Pomm(object):
     def pom_save_model(self, folder):
       #modelfile = folder + '/modelfile.bin'
       self.bundle_and_checkpoint(folder, 1)
-      print('Agent: Saved (need to save memory too)')
+      print('Agent: Saved (apparently memory is automatically saved too)')
 
     def pom_load_model(self, folder):
       try:
           #modelfile = folder + '/modelfile.bin'
           if self.unbundle(folder, 1 , {} ):
-              print('Agent: Loaded')
+              print('Agent: Loaded (supposedly memory is automatically loaded too)')
       except:
           print('Agent: Load failed')
           return
@@ -453,10 +453,11 @@ class Pom_BridgedAgent_Dopamine( dopamine.agents.dqn.dqn_agent.DQNAgent, Dopamin
 
         net = tf.cast(state, tf.float32)
         net = slim.flatten(net)
-        net = slim.fully_connected(net, 18)
+        net = slim.fully_connected(net, 32)
         q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
 
         return self._get_network_type()(q_values)
+
 
 
 class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
@@ -591,7 +592,7 @@ class DopamineAgentFactory(BaseAgent):
         runner = DopamineRunner(agent=self.dopamine_agent, environment=env)
         return runner
 
-    def initialize(self, env,lr=0.001):
+    def initialize(self, env, lr):
         if type(env.action_space) == spaces.Tuple:
             actions = {
                 str(num): {
@@ -610,36 +611,23 @@ class DopamineAgentFactory(BaseAgent):
             dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
             dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1 #
 
-            '''
-            test_policy = ValidGreedyQPolicy()
-            test_policy = ValidGreedyQPolicy()
-            test_policy.env=env
-            policy = ValidEpsGreedyQPolicy(0.1)
-            policy.env=env
-            '''
-
-            #policy = EpsGreedyQPolicy(regime_params['epsilon-train'])
-            # policy = ValidEpsGreedyQPolicy(0.1)
-            #policy.env = env
-            #test_policy = None
-            # GreedyQPolicy
-
             # see:
             # top level training: https://github.com/google/dopamine/blob/master/dopamine/atari/train.py ->
             # calls: https://github.com/google/dopamine/blob/master/dopamine/atari/run_experiment.py
 
             self._sess = tf.Session('', config=tf.ConfigProto(allow_soft_placement=True))
 
-            optimizer = tf.train.RMSPropOptimizer(
-                learning_rate=lr,
+            optimizer = tf.train.AdamOptimizer(learning_rate=lr)
+            '''
                 decay=0.95,
                 momentum=0.0,
                 epsilon=0.01,
                 centered=True)
+            '''
 
-            self.dopamine_agent = Pom_BridgedAgent_Dopamine(self._sess, num_actions=env.action_space.n, min_replay_history = 10,
-                target_update_period=200, epsilon_train=0.01,
-                epsilon_eval=0.01, epsilon_decay_period=5000, optimizer=optimizer,
+            self.dopamine_agent = Pom_BridgedAgent_Dopamine(self._sess, num_actions=env.action_space.n, min_replay_history = 1000,
+                target_update_period=1000, epsilon_train=0.05,
+                epsilon_eval=0.001, epsilon_decay_period=30000, optimizer=optimizer,
                 update_horizon=3 # n-step
             ) #, enable_dueling_dqn=True )
 
@@ -652,17 +640,5 @@ class DopamineAgentFactory(BaseAgent):
             # not used
             self.dopamine_agent.lr=lr
 
-            '''
-            self.krl_agent.compile(optimizer=Adam(lr=self.krl_agent.lr), metrics=['mae'])
-
-            self.krl_agent.reset = types.MethodType(reset_method, self.krl_agent)
-            self.krl_agent.episode=0
-            self.krl_agent.training = True
-            '''
         return self.dopamine_agent
 
-
-    def set_learning_rate(self,lr):
-        print('Setting LR to ',lr)
-        self.krl_agent.lr = lr
-        self.krl_agent.compile(optimizer=Adam(lr=self.krl_agent.lr), metrics=['mae'])

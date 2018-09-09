@@ -213,6 +213,9 @@ class Pomme(gym.Env):
                     agent.set_start_position((row, col))
                 except:
                     print('agent lookup failed')
+                    print(agent_id,agent)
+                    print(self._board)
+                    print('---')
                     pass
 
                 agent.reset()

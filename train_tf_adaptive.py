@@ -162,7 +162,7 @@ def main():
 
     for i in range(0,loops):
 
-        # training run
+        # deterministic exploitation run
         c1 = timeit.default_timer()
         agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = True)
         c2 = timeit.default_timer()
@@ -171,7 +171,7 @@ def main():
         avg_steps_det= sum(agent_runner.episode_timesteps) / nep_per_loop
         agent_runner.reset()
 
-        # now: evaluation run
+        # nondeterministic, exploration run
         c1 = timeit.default_timer()
         agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = False)
         c2 = timeit.default_timer()

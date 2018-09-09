@@ -11,7 +11,6 @@ class ForwardModel(object):
     """Class for helping with the [forward] modeling of the game state."""
 
     _tracker = True
-    _track_details=None
     _track_agent_actions_attempted=None     # actions tried to do
     _track_agent_actions_exec=None          # actions actually executed
     _track_agent_actions_invalid=None       # actions that could not be exec'd because they were invalid
@@ -743,12 +742,21 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             'R_FACTOR_GAMESCORE' : 10.0,
               }
         reward_systems['survival-time'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.005,
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.01,
             'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':0.00,
             'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 0.0,
               }
+
+        reward_systems['survival-nonstop-valid'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.01,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':-0.005,
+            'R_FACTOR_ATTEMPTS':[-0.005, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+
         reward_systems['survive-valid-nogamescore-mix1'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.005,
             'R_FACTORS_EXTRA':{'kick':0.01,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
@@ -807,13 +815,25 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             self.r_cum['R_FACTOR_GAMESCORE'] += r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
             #self.r_cum['R_TOTAL'] += r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
             '''
-            r_shaped[ag] = r_extra + r_invalid + r_attempt + r['R_FACTOR_TICK_SURVIVAL']
+
+            if agents[ag]._character.is_alive:
+                r_shaped[ag] = r_extra + r_invalid + r_attempt + r['R_FACTOR_TICK_SURVIVAL']
 
             #{'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
             r_total[ag] = r_shaped[ag]  +  r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
 
+        #print(r_total)
+        if 0:
+            print('Invalid:',self._track_agent_actions_invalid[0])
+            print('Attempted:',self._track_agent_actions_attempted[0])
+            print('Exec:',self._track_agent_actions_exec[0])
+            print('Extra:',self._track_agent_actions_extra[0])
+            print('r_total:', r_total)
+            print('--')
+
         self._reset_tracking()
 
+        #return gamescore_reward
         return r_total
 
 

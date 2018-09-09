@@ -110,6 +110,8 @@ class ObsTransformer(object):
         ll = board == constants.Item.Rigid.value
         layer['Rigid'] = ll.astype(int)
 
+        layer['SOLID'] = layer['Wood'] + layer['Rigid']
+
         layer['NAV'] = layer['Wood'] + layer['Rigid'] + layer['ENEMY'] + layer['ALLY']
         # should it have bomb?
 
@@ -165,7 +167,7 @@ class ObsTransformer(object):
 
         # plus NAV
         finals = ['Wood', 'ENEMY', 'POWER', 'ALLY', 'Fog', 'Flames', 'Bomb' ]
-        res =np.expand_dims(layer['NAV'],axis=0)
+        res =np.expand_dims(layer['SOLID'],axis=0)
         #print(res)
 
         for ff in finals:
