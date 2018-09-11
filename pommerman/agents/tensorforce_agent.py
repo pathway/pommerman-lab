@@ -61,8 +61,10 @@ class TensorforceSavableModel:
 class PPOAgentWrapped(TensorforceSavableModel,WrappedAgent,PPOAgent):
     pass
 
-
 class DQNAgentWrapped(TensorforceSavableModel,WrappedAgent,DQNAgent):
+    pass
+
+class DQNNstepAgentWrapped(TensorforceSavableModel,WrappedAgent,DQNNstepAgent):
     pass
 
 
@@ -103,15 +105,17 @@ class TensorForceAgent(BaseAgent):
             agent= PPOAgentWrapped(
                 states=dict(type='float', shape=ObsTransformer.obs_space_shape().shape ),
                 actions=actions,
+                discount=0.99,
+                double_q_model=True,
                 network=[
-                    #dict(type='dense', size=32),
-                    #dict(type='dense', size=32),
                     #dict(type='dense', size=64),
-                    dict(type='dense', size=64)
+                    dict(type='dense', size=32),
+                    #dict(type='dense', size=64),
+                    #dict(type='dense', size=64)
                 ],
                 #baseline=None, #dict(type='mlp',sizes= [64,] ),
                 #batching_capacity=5000,
-                batching_capacity=1000, # last run: 1000
+                batching_capacity=10000, # last run: 1000
                 step_optimizer=dict(type='adam', learning_rate=lr),
                 #baseline_mode='states',
                 #gae_lambda=0.97
@@ -121,8 +125,11 @@ class TensorForceAgent(BaseAgent):
             agent =  DQNAgentWrapped(
                 states=dict(type='float', shape=ObsTransformer.obs_space_shape().shape),
                 actions=actions,
+                batching_capacity=10000,
+                target_sync_frequency=10,
+                double_q_model=True,
                 network=[
-                    dict(type='dense', size=64),
+                    dict(type='dense', size=32),
                     #dict(type='dense', size=32),
                     #dict(type='dense', size=64),
                     #dict(type='dense', size=64)
@@ -147,18 +154,19 @@ class TensorForceAgent(BaseAgent):
         '''
 
         if self.algorithm == "ndqn":
-            return DQNNstepAgent(
+            agent = DQNNstepAgentWrapped(
                 states=dict(type='float', shape=ObsTransformer.obs_space_shape().shape),
                 actions=actions,
                 network=[
                     dict(type='dense', size=32),
-                    dict(type='dense', size=32),
+                    #dict(type='dense', size=32),
                     #dict(type='dense', size=64),
                     #dict(type='dense', size=64)
                 ],
-                batching_capacity=5000,
-                #batching_capacity=1000,
-                optimizer=dict(type='adam', learning_rate=1e-4))
+                batching_capacity=10000,
+                target_sync_frequency=100,
+                double_q_model=True,
+                optimizer=dict(type='adam', learning_rate=lr))
 
         if agent:
             self.agent = agent
@@ -372,6 +380,7 @@ import tensorflow as tf
 slim = tf.contrib.slim
 import dopamine
 import dopamine.agents.rainbow.rainbow_agent
+import dopamine.agents.implicit_quantile.implicit_quantile_agent
 import dopamine.agents.dqn.dqn_agent
 
 
@@ -432,9 +441,161 @@ class DopamineBridgedAgent_Pomm(object):
 import time
 import keras
 from keras import backend as K
+import math
 
 #class Pom_BridgedAgent_Dopamine( dopamine.agents.rainbow.rainbow_agent.RainbowAgent, DopamineBridgedAgent_Pomm):
-class Pom_BridgedAgent_Dopamine( dopamine.agents.dqn.dqn_agent.DQNAgent, DopamineBridgedAgent_Pomm):
+class Pom_BridgedAgent_DopamineIQ( dopamine.agents.implicit_quantile.implicit_quantile_agent.ImplicitQuantileAgent, DopamineBridgedAgent_Pomm):
+    _num_atoms = 51 # probabilty buckets
+
+    def _old_network_template(self, state):
+        """Builds the convolutional network used to compute the agent's Q-values.
+		Args:
+		  state: `tf.Tensor`, contains the agent's current state.
+		Returns:
+		  net: _network_type object containing the tensors output by the network.
+		"""
+        # net = tf.div(net, 255.)
+        # net = slim.conv2d(net, 32, [8, 8], stride=4)
+        # net = slim.conv2d(net, 64, [4, 4], stride=2)
+        # net = slim.conv2d(net, 64, [3, 3], stride=1)
+        # net = slim.conv2d(net, 32, [8, 8], stride=4)
+
+        net = tf.cast(state, tf.float32)
+        net = slim.flatten(net)
+        # net = slim.fully_connected(net, 32)
+        net = slim.fully_connected(net, 64)
+        net = slim.fully_connected(net, 64)
+        q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
+
+        return self._get_network_type()(q_values)
+
+
+    def _network_template(self, state, num_quantiles):
+        r"""Builds an Implicit Quantile ConvNet.
+
+		Takes state and quantile as inputs and outputs state-action quantile values.
+
+		Args:
+		  state: A `tf.placeholder` for the RL state.
+		  num_quantiles: int, number of quantile inputs.
+
+		Returns:
+		  _network_type object containing quantile value outputs of the network.
+		"""
+
+        weights_initializer = slim.variance_scaling_initializer(
+            factor=1.0 / np.sqrt(3.0), mode='FAN_IN', uniform=True)
+
+        state_net = tf.cast(state, tf.float32)
+        state_net = slim.flatten(state_net)
+        # net = slim.fully_connected(net, 32)
+        state_net = slim.fully_connected(state_net, 64)
+
+        '''
+        state_net = tf.div(state_net, 255.)
+        state_net = slim.conv2d(
+            state_net, 32, [8, 8], stride=4,
+            weights_initializer=weights_initializer)
+        state_net = slim.conv2d(
+            state_net, 64, [4, 4], stride=2,
+            weights_initializer=weights_initializer)
+        state_net = slim.conv2d(
+            state_net, 64, [3, 3], stride=1,
+            weights_initializer=weights_initializer)
+        state_net = slim.flatten(state_net)
+        '''
+
+        state_net_size = state_net.get_shape().as_list()[-1]
+        state_net_tiled = tf.tile(state_net, [num_quantiles, 1])
+
+        batch_size = state_net.get_shape().as_list()[0]
+        quantiles_shape = [num_quantiles * batch_size, 1]
+        quantiles = tf.random_uniform(
+            quantiles_shape, minval=0, maxval=1, dtype=tf.float32)
+
+        quantile_net = tf.tile(quantiles, [1, self.quantile_embedding_dim])
+        pi = tf.constant(math.pi)
+        quantile_net = tf.cast(tf.range(
+            1, self.quantile_embedding_dim + 1, 1), tf.float32) * pi * quantile_net
+        quantile_net = tf.cos(quantile_net)
+        quantile_net = slim.fully_connected(quantile_net, state_net_size,
+                                            weights_initializer=weights_initializer)
+        # Hadamard product.
+        net = tf.multiply(state_net_tiled, quantile_net)
+
+        net = slim.fully_connected(
+            net, 512, weights_initializer=weights_initializer)
+        quantile_values = slim.fully_connected(
+            net,
+            self.num_actions,
+            activation_fn=None,
+            weights_initializer=weights_initializer)
+
+        return self._get_network_type()(quantile_values=quantile_values,
+                                        quantiles=quantiles)
+
+
+#class Pom_BridgedAgent_Dopamine( dopamine.agents.rainbow.rainbow_agent.RainbowAgent, DopamineBridgedAgent_Pomm):
+class Pom_BridgedAgent_DopamineRainbow( dopamine.agents.rainbow.rainbow_agent.RainbowAgent, DopamineBridgedAgent_Pomm):
+    _num_atoms = 11 # probabilty buckets
+
+    def _old_network_template(self, state):
+        """Builds the convolutional network used to compute the agent's Q-values.
+		Args:
+		  state: `tf.Tensor`, contains the agent's current state.
+		Returns:
+		  net: _network_type object containing the tensors output by the network.
+		"""
+        # net = tf.div(net, 255.)
+        # net = slim.conv2d(net, 32, [8, 8], stride=4)
+        # net = slim.conv2d(net, 64, [4, 4], stride=2)
+        # net = slim.conv2d(net, 64, [3, 3], stride=1)
+        # net = slim.conv2d(net, 32, [8, 8], stride=4)
+
+        net = tf.cast(state, tf.float32)
+        net = slim.flatten(net)
+        # net = slim.fully_connected(net, 32)
+        net = slim.fully_connected(net, 64)
+        net = slim.fully_connected(net, 64)
+        q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
+
+        return self._get_network_type()(q_values)
+
+    def _network_template(self, state):
+        weights_initializer = slim.variance_scaling_initializer(
+        factor=1.0 / np.sqrt(3.0), mode='FAN_IN', uniform=True)
+
+        net = tf.cast(state, tf.float32)
+        net = slim.flatten(net)
+        net = slim.fully_connected(net, 64)
+
+        '''
+        net = tf.div(net, 255.)
+        net = slim.conv2d(
+        net, 32, [8, 8], stride=4, weights_initializer=weights_initializer)
+        net = slim.conv2d(
+        net, 64, [4, 4], stride=2, weights_initializer=weights_initializer)
+        net = slim.conv2d(
+        net, 64, [3, 3], stride=1, weights_initializer=weights_initializer)
+        net = slim.flatten(net)
+        net = slim.fully_connected(
+        net, 512, weights_initializer=weights_initializer)
+        '''
+
+        net = slim.fully_connected(
+        net,
+        self.num_actions * self._num_atoms,
+        activation_fn=None,
+        weights_initializer=weights_initializer)
+
+        logits = tf.reshape(net, [-1, self.num_actions, self._num_atoms])
+        probabilities = tf.contrib.layers.softmax(logits)
+        q_values = tf.reduce_sum(self._support * probabilities, axis=2)
+        return self._get_network_type()(q_values, logits, probabilities)
+
+
+
+class Pom_BridgedAgent_DopamineDqn(dopamine.agents.dqn.dqn_agent.DQNAgent, DopamineBridgedAgent_Pomm):
 
     _num_atoms = 1 #51 # probabilty buckets
 
@@ -453,7 +614,9 @@ class Pom_BridgedAgent_Dopamine( dopamine.agents.dqn.dqn_agent.DQNAgent, Dopamin
 
         net = tf.cast(state, tf.float32)
         net = slim.flatten(net)
-        net = slim.fully_connected(net, 32)
+        #net = slim.fully_connected(net, 32)
+        net = slim.fully_connected(net, 64)
+        net = slim.fully_connected(net, 64)
         q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
 
         return self._get_network_type()(q_values)
@@ -483,7 +646,8 @@ class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
         # Keep track of episode reward and episode length for statistics.
         self.start_time = time.time()
 
-        init_op = tf.initialize_all_variables()
+        #init_op = tf.initialize_all_variables()
+        init_op = tf.global_variables_initializer()
 
         if num_episodes is not None:
             num_episodes += self.agent.episode
@@ -603,7 +767,71 @@ class DopamineAgentFactory(BaseAgent):
         else:
             actions = dict(type='int', num_actions=env.action_space.n)
 
+        self._sess = tf.Session('', config=tf.ConfigProto(allow_soft_placement=True))
+
         if self.algorithm == "rainbow":
+            out_width=env.action_space.n
+
+            input_shape = ObsTransformer.obs_space_shape().shape
+
+            dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
+            dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1 #
+
+            # see:
+            # top level training: https://github.com/google/dopamine/blob/master/dopamine/atari/train.py ->
+            # calls: https://github.com/google/dopamine/blob/master/dopamine/atari/run_experiment.py
+
+            # originally this used rmsoptimizer
+            optimizer = tf.train.AdamOptimizer(learning_rate=lr)
+
+            self.dopamine_agent = Pom_BridgedAgent_DopamineRainbow(self._sess, num_actions=env.action_space.n,
+                min_replay_history = 32,    # minimize to batch size allows learning right away. good for bombdodger, unclear if good for more complex envs
+                target_update_period=100,   # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
+                epsilon_train=0.05,  # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
+                epsilon_eval=0.001,
+                epsilon_decay_period=3000,  # too high doesnt help.
+                optimizer=optimizer,
+                update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
+                update_horizon=4, # n-step
+                vmax = 2.0
+            )
+
+            #agent._replay_scheme = 'uniform'
+            self.dopamine_agent._replay_scheme = 'prioritized'
+
+        if self.algorithm == "iq":
+            out_width=env.action_space.n
+
+            input_shape = ObsTransformer.obs_space_shape().shape
+
+            dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
+            dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1 #
+
+            # see:
+            # top level training: https://github.com/google/dopamine/blob/master/dopamine/atari/train.py ->
+            # calls: https://github.com/google/dopamine/blob/master/dopamine/atari/run_experiment.py
+
+            # originally this used rmsoptimizer
+            optimizer = tf.train.AdamOptimizer(learning_rate=lr)
+
+            self.dopamine_agent = Pom_BridgedAgent_DopamineIQ(self._sess, num_actions=env.action_space.n,
+                kappa=1.0,
+                num_tau_samples=32,
+                num_tau_prime_samples=32,
+                num_quantile_samples=32,
+                quantile_embedding_dim=4 #64
+                #min_replay_history = 32,    # minimize to batch size allows learning right away. good for bombdodger, unclear if good for more complex envs
+                #target_update_period=100,   # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
+                #epsilon_train=0.05,  # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
+                ##epsilon_eval=0.001,
+                #epsilon_decay_period=3000,  # too high doesnt help.
+                #optimizer=optimizer,
+                ##update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
+                #update_horizon=4 # n-step
+            )
+
+
+        if self.algorithm == "dqn":
             out_width=env.action_space.n
 
             input_shape = ObsTransformer.obs_space_shape().shape
@@ -617,28 +845,31 @@ class DopamineAgentFactory(BaseAgent):
 
             self._sess = tf.Session('', config=tf.ConfigProto(allow_soft_placement=True))
 
+            # originally this used rmsoptimizer
             optimizer = tf.train.AdamOptimizer(learning_rate=lr)
-            '''
-                decay=0.95,
-                momentum=0.0,
-                epsilon=0.01,
-                centered=True)
-            '''
 
-            self.dopamine_agent = Pom_BridgedAgent_Dopamine(self._sess, num_actions=env.action_space.n, min_replay_history = 1000,
-                target_update_period=1000, epsilon_train=0.05,
-                epsilon_eval=0.001, epsilon_decay_period=30000, optimizer=optimizer,
-                update_horizon=3 # n-step
+            self.dopamine_agent = Pom_BridgedAgent_DopamineDqn(self._sess, num_actions=env.action_space.n,
+                min_replay_history = 32,    # minimize
+                target_update_period=100,   # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
+                epsilon_train=0.05,  # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
+                epsilon_eval=0.001,
+                epsilon_decay_period=3000,  # too high doesnt help.
+                optimizer=optimizer,
+                update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
+                update_horizon=4 # n-step
             ) #, enable_dueling_dqn=True )
 
-            self._sess.run(tf.global_variables_initializer())
-            K.set_session(self._sess)
 
             # eval_mode == False # means training
             #self.dopamine_agent.eval_mode = False
 
-            # not used
-            self.dopamine_agent.lr=lr
+
+        self._sess.run(tf.global_variables_initializer())
+        K.set_session(self._sess)
+        # not used
+        self.dopamine_agent.lr=lr
+
 
         return self.dopamine_agent
+
 
