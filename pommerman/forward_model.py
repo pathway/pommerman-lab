@@ -734,6 +734,14 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             'R_FACTOR_GAMESCORE' : 1.0,
               }
 
+        reward_systems['pu-eater-anxious'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
+            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.0,'die':0.0,'pu_all':0.01,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':-0.002,
+            'R_FACTOR_ATTEMPTS':[-0.001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+
         reward_systems['shaped-001'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.02,
             'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':1.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
@@ -835,7 +843,6 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         #return gamescore_reward
         return r_total
-
 
     def get_rewards_standard(self, agents, game_type, step_count, max_steps):
 

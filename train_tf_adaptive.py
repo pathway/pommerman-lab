@@ -148,13 +148,15 @@ def main():
         except Exception as e: print(e)
 
         rdf = pd.read_csv(csv_fn,index_col=False)
-        loop = rdf['loop'].iloc[-1] +1
-        n_eps = rdf['eps'].iloc[-1]
+        loop = rdf['loop'].iloc[-1] +1  # increment from last
+        n_eps = rdf['eps'].iloc[-1]     # pickup where we left off
+        n_steps = rdf['steps'].iloc[-1]     # pickup where we left off
     except:
-        rdf=pd.DataFrame(columns=['loop','eps', 'avg_reward_det','avg_steps_det','secs_det',
+        rdf=pd.DataFrame(columns=['loop','eps', 'steps', 'avg_reward_det','avg_steps_det','secs_det',
             'avg_reward_nondet','avg_steps_nondet','secs_nondet',
             'lr','epsilon'])
         n_eps=0
+        n_steps=0
         loop=0
 
     loops=int(args.loops)
@@ -162,7 +164,9 @@ def main():
 
     for i in range(0,loops):
 
-        # deterministic exploitation run
+        # TODO: allow these to be turned on and off
+
+        # deterministic (exploitation) run
         c1 = timeit.default_timer()
         agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = True)
         c2 = timeit.default_timer()
@@ -177,10 +181,12 @@ def main():
         c2 = timeit.default_timer()
         delta_seconds_nondet = c2-c1
         avg_reward_nondet = np.mean(agent_runner.episode_rewards)
-        avg_steps_nondet = sum(agent_runner.episode_timesteps) / nep_per_loop
+        n_steps_added = sum(agent_runner.episode_timesteps)
+        avg_steps_nondet = n_steps_added / nep_per_loop
         agent_runner.reset()
 
         n_eps += nep_per_loop
+        n_steps += n_steps_added
 
         print("Rewards: ", avg_reward_nondet, agent_runner.episode_rewards)
         #print("Timesteps: ", agent_runner.episode_timesteps)
@@ -191,8 +197,9 @@ def main():
 
         rdf = rdf.append({'loop': loop,
                 'eps': n_eps,
+                'steps': n_steps,
 
-                'avg_reward_det':  avg_reward_det,  # evaluation run
+                          'avg_reward_det':  avg_reward_det,  # evaluation run
                 'secs_det': delta_seconds_det,
                 'avg_steps_det': avg_steps_det,
 

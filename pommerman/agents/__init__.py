@@ -10,5 +10,7 @@ from .composite_agent import CompositeAgent
 from .artful_dodger_agent import ArtfulDodgerAgent
 from .tensorforce_agent import *
 
+from .dopamine_agent import DopamineAgentFactory
+
 from .mouse_agent import MouseAgent
 

@@ -2,8 +2,6 @@ from . import BaseAgent
 from .agentlibs import *
 from .. import characters
 from gym import spaces
-import tensorforce
-from tensorforce.agents import PPOAgent, DQNNstepAgent, DQNAgent
 import numpy as np
 from pommerman import constants
 from pommerman import pomsettings
@@ -46,6 +44,23 @@ class DopamineBridgedAgent_Pomm(object):
         self.featurize(states)
         return self._select_action()
 
+    def _store_transition(self, last_observation, action, reward, is_terminal):
+        self._replay.add(last_observation, action, reward, is_terminal)
+        # add reflections/rotations of obs and action
+
+    def clear_replay(self):
+        self.__replay.memory.reset()    # should work on both circular and prioritized replays
+
+    def predict(self,last_obs, observation, terminal, step_reward):
+        # 1) make independent env model
+        # 2) make env model part of agent model.
+            # - concern of overfitting env model to agent policy at any step
+        # Return:
+        #    1) Prediction output state in SAME shape as input to allow multistep predict
+        #    2) Predict based on deltas over delta-stack
+        #    3) Prediction should itself feed into agent network
+        pass
+
     def pom_save_model(self, folder):
       #modelfile = folder + '/modelfile.bin'
       self.bundle_and_checkpoint(folder, 1)
@@ -68,6 +83,132 @@ class DopamineBridgedAgent_Pomm(object):
 
 
 
+class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
+
+    def close(self):
+        pass
+
+    def run(self, num_timesteps=None, num_episodes=None, max_episode_timesteps=None, deterministic=False,
+            episode_finished=None, summary_report=None, summary_interval=None, timesteps=None, episodes=None
+            ):
+        """
+        Args:
+            timesteps (int): Deprecated; see num_timesteps.
+            episodes (int): Deprecated; see num_episodes.
+        """
+        #print('DopamineRunner')
+
+        # figure out whether we are using the deprecated way of "episode_finished" reporting
+        old_episode_finished = False
+
+        writer = tf.summary.FileWriter("tf_output_logdir", self.agent._sess.graph)
+
+        episodes_done_now = 0
+
+        # Keep track of episode reward and episode length for statistics.
+        self.start_time = time.time()
+
+        #init_op = tf.initialize_all_variables()
+        #init_op = tf.global_variables_initializer()
+
+        if num_episodes is not None:
+            num_episodes += self.agent.episode
+
+        if num_timesteps is not None:
+            num_timesteps += self.agent.timestep
+
+        step_number=0
+
+        # Update global counters -- continue training
+        self.global_episode = self.agent.episode  # global value (across all agents)
+        self.global_timestep = self.agent.timestep  # global value (across all agents)
+
+
+        # episode loop
+        while True:
+            self.agent.reset()
+
+            #print('episode loop')
+
+            episode_start_time = time.time()
+            initial_observation = self.environment.reset()
+
+            # env = self.environment
+            feat_obs = self.agent.featurize(initial_observation)
+            action = self.agent.begin_episode(feat_obs,deterministic=deterministic)
+
+
+            episode_reward = 0
+            self.current_timestep = 0
+            step_reward = 0
+
+
+            terminal = False
+            # time step (within episode) loop
+
+            last_obs = initial_observation
+
+            while True:
+                observation, terminal, step_reward  = self.environment.execute(action)
+
+                # allow agent to learn model
+                self.agent.predict(last_obs, observation, terminal, step_reward )
+
+                feat_obs = self.agent.featurize(observation)
+
+                if max_episode_timesteps is not None and self.current_timestep >= max_episode_timesteps:
+                    terminal = True
+
+                # tensorforce: AGENT
+                #self.agent.observe(terminal=terminal, reward=reward)
+
+                self.global_timestep += 1
+                self.current_timestep += 1
+                episode_reward += step_reward
+
+                if terminal:
+                    self.agent.end_episode(step_reward)
+                    # If we lose a life but the episode is not over, signal an artificial
+                    # end of episode to the agent.
+                    break
+                else:
+
+                    action = self.agent.step(step_reward, feat_obs, deterministic=deterministic)
+
+                    #last_obs = observation
+
+
+            # action=self.agent.step(reward=step_reward, observation=observation) # ???
+
+
+            # these were not needed until I added keras-rl
+            self.global_episode += 1
+            self.agent.episode +=1
+            episodes_done_now += 1
+
+            # Update our episode stats.
+            time_passed = time.time() - episode_start_time
+            self.episode_rewards.append(episode_reward)
+            self.episode_timesteps.append(self.current_timestep)
+            self.episode_times.append(time_passed)
+
+            if  (episodes_done_now >= episodes) or \
+                    (num_timesteps is not None and self.global_timestep >= num_timesteps) or \
+                    self.agent.should_stop():
+                break
+            else:
+                action = self.agent.begin_episode(feat_obs)
+
+        writer.close()
+
+
+
+
+
+
+
+
+
 import time
 import keras
 from keras import backend as K
@@ -75,29 +216,6 @@ import math
 
 #class Pom_BridgedAgent_Dopamine( dopamine.agents.rainbow.rainbow_agent.RainbowAgent, DopamineBridgedAgent_Pomm):
 class Pom_BridgedAgent_DopamineIQ( dopamine.agents.implicit_quantile.implicit_quantile_agent.ImplicitQuantileAgent, DopamineBridgedAgent_Pomm):
-
-    def _old_network_template(self, state):
-        """Builds the convolutional network used to compute the agent's Q-values.
-		Args:
-		  state: `tf.Tensor`, contains the agent's current state.
-		Returns:
-		  net: _network_type object containing the tensors output by the network.
-		"""
-        # net = tf.div(net, 255.)
-        # net = slim.conv2d(net, 32, [8, 8], stride=4)
-        # net = slim.conv2d(net, 64, [4, 4], stride=2)
-        # net = slim.conv2d(net, 64, [3, 3], stride=1)
-        # net = slim.conv2d(net, 32, [8, 8], stride=4)
-
-        net = tf.cast(state, tf.float32)
-        net = slim.flatten(net)
-        # net = slim.fully_connected(net, 32)
-        net = slim.fully_connected(net, 64)
-        net = slim.fully_connected(net, 64)
-        q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
-
-        return self._get_network_type()(q_values)
-
 
     def _network_template(self, state, num_quantiles):
         r"""Builds an Implicit Quantile ConvNet.
@@ -167,29 +285,8 @@ class Pom_BridgedAgent_DopamineIQ( dopamine.agents.implicit_quantile.implicit_qu
 
 #class Pom_BridgedAgent_Dopamine( dopamine.agents.rainbow.rainbow_agent.RainbowAgent, DopamineBridgedAgent_Pomm):
 class Pom_BridgedAgent_DopamineRainbow( dopamine.agents.rainbow.rainbow_agent.RainbowAgent, DopamineBridgedAgent_Pomm):
+
     _num_atoms = 11 # probabilty buckets
-
-    def _old_network_template(self, state):
-        """Builds the convolutional network used to compute the agent's Q-values.
-		Args:
-		  state: `tf.Tensor`, contains the agent's current state.
-		Returns:
-		  net: _network_type object containing the tensors output by the network.
-		"""
-        # net = tf.div(net, 255.)
-        # net = slim.conv2d(net, 32, [8, 8], stride=4)
-        # net = slim.conv2d(net, 64, [4, 4], stride=2)
-        # net = slim.conv2d(net, 64, [3, 3], stride=1)
-        # net = slim.conv2d(net, 32, [8, 8], stride=4)
-
-        net = tf.cast(state, tf.float32)
-        net = slim.flatten(net)
-        # net = slim.fully_connected(net, 32)
-        net = slim.fully_connected(net, 64)
-        net = slim.fully_connected(net, 64)
-        q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
-
-        return self._get_network_type()(q_values)
 
     def _network_template(self, state):
         weights_initializer = slim.variance_scaling_initializer(
@@ -245,126 +342,156 @@ class Pom_BridgedAgent_DopamineDqn(dopamine.agents.dqn.dqn_agent.DQNAgent, Dopam
         net = slim.flatten(net)
         #net = slim.fully_connected(net, 32)
         net = slim.fully_connected(net, 64)
+
         net = slim.fully_connected(net, 64)
+
         q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
-
-        # need to expand these outputs to allow for intermediate outputs...
-        return self._get_network_type()(q_values)
+        return self._get_network_type()(q_values )
 
 
 
-class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
+import collections
 
-    def close(self):
-        pass
+class Pom_BridgedAgent_DopamineDqn_RickRoller(Pom_BridgedAgent_DopamineDqn):
 
-    def run(self, num_timesteps=None, num_episodes=None, max_episode_timesteps=None, deterministic=False,
-            episode_finished=None, summary_report=None, summary_interval=None, timesteps=None, episodes=None
-            ):
-        """
+    def _network_template(self, state):
+        """Builds the convolutional network used to compute the agent's Q-values.
         Args:
-            timesteps (int): Deprecated; see num_timesteps.
-            episodes (int): Deprecated; see num_episodes.
+          state: `tf.Tensor`, contains the agent's current state.
+        Returns:
+          net: _network_type object containing the tensors output by the network.
         """
-        #print('DopamineRunner')
+        #net = tf.div(net, 255.)
+        #net = slim.conv2d(net, 32, [8, 8], stride=4)
+        #net = slim.conv2d(net, 64, [4, 4], stride=2)
+        #net = slim.conv2d(net, 64, [3, 3], stride=1)
+        #net = slim.conv2d(net, 32, [8, 8], stride=4)
 
-        # figure out whether we are using the deprecated way of "episode_finished" reporting
-        old_episode_finished = False
+        net = tf.cast(state, tf.float32)
+        net = slim.flatten(net)
+        #net = slim.fully_connected(net, 32)
+        net = slim.fully_connected(net, 64)
 
-        episodes_done_now = 0
+        net = slim.fully_connected(net, 64)
 
-        # Keep track of episode reward and episode length for statistics.
-        self.start_time = time.time()
+        q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
+        aux_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
 
-        #init_op = tf.initialize_all_variables()
-        #init_op = tf.global_variables_initializer()
+        return self._get_network_type()(q_values, aux_values )
 
-        if num_episodes is not None:
-            num_episodes += self.agent.episode
+    def post_setup(self):
+        self._output_aux = self._net_outputs.aux_output_1
 
-        if num_timesteps is not None:
-            num_timesteps += self.agent.timestep
+    def _get_network_type(self):
+        return collections.namedtuple('DQN_network', ['q_values','aux_output_1'])
 
-        step_number=0
+    def _build_train_op(self):
+        """Builds a training op.
 
-        # Update global counters -- continue training
-        self.global_episode = self.agent.episode  # global value (across all agents)
-        self.global_timestep = self.agent.timestep  # global value (across all agents)
+		Returns:
+		  train_op: An op performing one step of training from replay data.
+		"""
+        replay_action_one_hot = tf.one_hot(
+            self._replay.actions, self.num_actions, 1., 0., name='action_one_hot')
+        replay_chosen_q = tf.reduce_sum(
+            self._replay_net_outputs.q_values * replay_action_one_hot,
+            reduction_indices=1,
+            name='replay_chosen_q')
 
+        target = tf.stop_gradient(self._build_target_q_op())
+        loss = tf.losses.huber_loss(
+            target, replay_chosen_q, reduction=tf.losses.Reduction.NONE)
 
-        # episode loop
-        while True:
-            self.agent.reset()
+        #loss2 = tf.losses.huber_loss( self._replay.states , self._replay.next_states , reduction=tf.losses.mean_squared_error )
 
-            #print('episode loop')
+        return self.optimizer.minimize(tf.reduce_mean(loss)) #+loss2))
 
-            episode_start_time = time.time()
-            initial_observation = self.environment.reset()
+    def _select_action_deterministic(self):
+        # tf.Print(self._net_outputs, self.state)
+        # tf.Print(self._net_outputs.q_values)
+        # print('q_values:',q_values)
+        # print('q_values:',self._net_outputs.q_values)
+        res = self._sess.run([self._q_argmax, self._q_values,self._output_aux], {self.state_ph: self.state})
 
-            # env = self.environment
-            feat_obs = self.agent.featurize(initial_observation)
-            action = self.agent.begin_episode(feat_obs,deterministic=deterministic)
+        self._output_aux_cache = res[2][0]
+        #print('_output_aux_cache :',self._output_aux_cache )
+        self._q_values_cache = res[1][0]
+        # for idx, val in enumerate(self._q_values_cache):
+        self._q_values_dict = {'stop': self._q_values_cache[0],
+                               'lf': self._q_values_cache[1],
+                               'dn': self._q_values_cache[2],
+                               'lf': self._q_values_cache[3],
+                               'rt': self._q_values_cache[4],
+                               'bom': self._q_values_cache[5]
+                               }
+        #print(self._q_values_dict)
+        return res[0]
 
+    def _select_action(self, deterministic=False):
+        return self._select_epsilon_sigma_action(deterministic)
 
-            episode_reward = 0
-            self.current_timestep = 0
-            step_reward = 0
+    def _select_epsilon_sigma_action(self, deterministic=False):
+        """Select an action from the set of available actions.
 
+        Chooses an action randomly with probability self._calculate_epsilon(), and
+        otherwise acts greedily according to the current Q-value estimates.
 
-            terminal = False
-            # time step (within episode) loop
-            while True:
-                #print('within-episode loop')
-                #print(state)
+        Returns:
+        int, the selected action.
+        """
+        det_action = self._select_action_deterministic()
+        #if deterministic:
+        #    return det_action
 
-                # dopamine: runner
-                # see:
+        self.epsilon_current = self.epsilon_eval if self.eval_mode else self.epsilon_fn(
+            self.epsilon_decay_period,
+            self.training_steps,
+            self.min_replay_history,
+            self.epsilon_train)
 
-                observation, terminal, step_reward  = self.environment.execute(action)
+        #print(self._q_values_cache)
+        q_max = np.max(self._q_values_cache)
+        q_min = np.min(self._q_values_cache)
+        q_delta = q_max-q_min
 
-                feat_obs = self.agent.featurize(observation)
+        # not used
+        self.sigma_floor = 0.1
+        self.sigma_current = 2.0*(self.epsilon_current + self.sigma_floor) * q_max
+        #noise = np.random.normal(0.0, self.sigma_current, 1)
 
+        DELTA_RATIO = 0.75
+        Q_HARDFLOOR = 0.0 # never allow any action under this
+        sampled_floor = q_min + q_delta*DELTA_RATIO # np.abs(np.random.normal(0.0, self.sigma_current, 1)[0])
+        #print(sampled_floor)
 
+        allowed=[]
+        iter = np.nditer(self._q_values_cache, flags=['f_index'])
+        while not iter.finished:
+            if iter[0] >= sampled_floor and iter[0] >= Q_HARDFLOOR:
+                allowed.append(iter.index)
+            iter.iternext()
 
-                if max_episode_timesteps is not None and self.current_timestep >= max_episode_timesteps:
-                    terminal = True
+        if allowed: sigma_action = random.choice(allowed)
+        else: sigma_action = det_action
 
-                # tensorforce: AGENT
-                #self.agent.observe(terminal=terminal, reward=reward)
+        #print('q:',self._q_values_dict,'sampled_floor:',sampled_floor,'allowed:',allowed)
 
-                self.global_timestep += 1
-                self.current_timestep += 1
-                episode_reward += step_reward
+        #print('epsilon',self.epsilon_current)
+        '''
+        if random.random() <= self.epsilon_current:
+            # Choose a random action from those with Q value
+            # within random X : q_sigma deviations away from the Q_max
+            return random.randint(0, self.num_actions - 1)
+        else:
+        '''
+        if deterministic:
+            return sigma_action # self._select_action_deterministic()
 
-                if terminal:
-                    self.agent.end_episode(step_reward)
-                    # If we lose a life but the episode is not over, signal an artificial
-                    # end of episode to the agent.
-                    break
-                else:
-                    action = self.agent.step(step_reward, feat_obs, deterministic=deterministic)
+        if random.random() <= self.epsilon_current:
+            return random.randint(0, self.num_actions - 1)
 
+        return sigma_action
 
-            # action=self.agent.step(reward=step_reward, observation=observation) # ???
-
-
-            # these were not needed until I added keras-rl
-            self.global_episode += 1
-            self.agent.episode +=1
-            episodes_done_now += 1
-
-            # Update our episode stats.
-            time_passed = time.time() - episode_start_time
-            self.episode_rewards.append(episode_reward)
-            self.episode_timesteps.append(self.current_timestep)
-            self.episode_times.append(time_passed)
-
-            if  (episodes_done_now >= episodes) or \
-                    (num_timesteps is not None and self.global_timestep >= num_timesteps) or \
-                    self.agent.should_stop():
-                break
-            else:
-                action = self.agent.begin_episode(feat_obs)
 
 
 class DopamineAgentFactory(BaseAgent):
@@ -374,7 +501,7 @@ class DopamineAgentFactory(BaseAgent):
     dopamine_agent = None
     algorithm = None
 
-    def __init__(self, character=characters.Bomber,algorithm='dqn'):
+    def __init__(self, character=characters.Bomber,algorithm='rickroller'):
         super(DopamineAgentFactory, self).__init__(character)
         self.algorithm = algorithm
 
@@ -399,21 +526,14 @@ class DopamineAgentFactory(BaseAgent):
 
         self._sess = tf.Session('', config=tf.ConfigProto(allow_soft_placement=True))
 
+        out_width = env.action_space.n
+        input_shape = ObsTransformer.obs_space_shape().shape
+        dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
+        dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1  #
+
+
         if self.algorithm == "rainbow":
-            out_width=env.action_space.n
-
-            input_shape = ObsTransformer.obs_space_shape().shape
-
-            dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
-            dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1 #
-
-            # see:
-            # top level training: https://github.com/google/dopamine/blob/master/dopamine/atari/train.py ->
-            # calls: https://github.com/google/dopamine/blob/master/dopamine/atari/run_experiment.py
-
-            # originally this used rmsoptimizer
             optimizer = tf.train.AdamOptimizer(learning_rate=lr)
-
             self.dopamine_agent = Pom_BridgedAgent_DopamineRainbow(self._sess, num_actions=env.action_space.n,
                 min_replay_history = 32,    # minimize to batch size allows learning right away. good for bombdodger, unclear if good for more complex envs
                 target_update_period=100,   # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
@@ -428,20 +548,7 @@ class DopamineAgentFactory(BaseAgent):
 
 
         if self.algorithm == "iq":
-            out_width=env.action_space.n
-
-            input_shape = ObsTransformer.obs_space_shape().shape
-
-            dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
-            dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1 #
-
-            # see:
-            # top level training: https://github.com/google/dopamine/blob/master/dopamine/atari/train.py ->
-            # calls: https://github.com/google/dopamine/blob/master/dopamine/atari/run_experiment.py
-
-            # originally this used rmsoptimizer
             optimizer = tf.train.AdamOptimizer(learning_rate=lr)
-
             self.dopamine_agent = Pom_BridgedAgent_DopamineIQ(self._sess, num_actions=env.action_space.n,
                 kappa=1.0,
                 num_tau_samples=32,
@@ -452,31 +559,48 @@ class DopamineAgentFactory(BaseAgent):
 
 
         if self.algorithm == "dqn":
-            out_width=env.action_space.n
-
-            input_shape = ObsTransformer.obs_space_shape().shape
-
-            dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
-            dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1 #
-
-            # see:
-            # top level training: https://github.com/google/dopamine/blob/master/dopamine/atari/train.py ->
-            # calls: https://github.com/google/dopamine/blob/master/dopamine/atari/run_experiment.py
-
             # originally this used rmsoptimizer
             optimizer = tf.train.AdamOptimizer(learning_rate=lr)
-
             self.dopamine_agent = Pom_BridgedAgent_DopamineDqn(self._sess, num_actions=env.action_space.n,
                 min_replay_history = 32,    # minimize
                 target_update_period=100,   # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
                 epsilon_train=0.05,  # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
                 epsilon_eval=0.001,
-                epsilon_decay_period=3000,  # too high doesnt help.
+                epsilon_decay_period=5000,  # too high doesnt help.
                 optimizer=optimizer,
                 update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
                 update_horizon=4 # n-step
             ) #, enable_dueling_dqn=True )
 
+        if self.algorithm == "rickroller":
+            self.agent_image = 'agent-rick'
+
+            # originally this used rmsoptimizer
+            print("")
+            print("  _,.-'~'-.,__,.-'~'-.,__,.-'~'-.,__,.-'~'-.,__,.-'~'-.,_")
+            print("")
+            print("        R.I.C.K. R o L l A       (╯°□°）╯︵ ┻━┻ ")
+            print("")
+            print("  _,.-'~'-.,__,.-'~'-.,__,.-'~'-.,__,.-'~'-.,__,.-'~'-.,_")
+            print("")
+
+            # Reasonably Incompetent Champion Karateka
+            # Reinforcement Learning Agent
+            optimizer = tf.train.AdamOptimizer(learning_rate=lr)
+            self.dopamine_agent = Pom_BridgedAgent_DopamineDqn_RickRoller(self._sess, num_actions=env.action_space.n,
+                min_replay_history=32,  # minimize
+                target_update_period=100,
+                # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
+                epsilon_train=0.05,
+                # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
+                epsilon_eval=0.001,
+                epsilon_decay_period=5000,  # too high doesnt help.
+                optimizer=optimizer,
+                update_period=2,
+                # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
+                update_horizon=4  # n-step
+                )  # , enable_dueling_dqn=True )
+            self.dopamine_agent.post_setup()
 
             # eval_mode == False # means training
             #self.dopamine_agent.eval_mode = False
@@ -491,3 +615,35 @@ class DopamineAgentFactory(BaseAgent):
         return self.dopamine_agent
 
 
+
+
+
+from .. import constants
+from .. import characters
+from . import random_agent
+from . import base_agent
+from . import simple_agent
+
+class CompositeValueAgent(base_agent.BaseAgent):
+    """"""
+    agents = {}
+
+    def __init__(self, character=characters.Bomber):
+        self._character = character
+        self.agents['random']=random_agent.RandomAgent()
+        self.agents['simple'] = simple_agent.SimpleAgent()
+
+    def act(self, obs, action_space):
+        thresh = constants.AGENT_COMPOSITE_RATIO
+        # 1.0 : HARDEST always simple never random
+        # 0.0:  EASIEST never simple always random
+        if random.random() >= thresh:
+            chosen_agent='random'
+
+            # at least inform this agent so it can pickup where it left off
+            self.agents['simple']._inform(obs)
+        else:
+            chosen_agent='simple'
+
+        res = self.agents[chosen_agent].act(obs, action_space)
+        return res

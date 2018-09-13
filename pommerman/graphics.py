@@ -224,7 +224,7 @@ class PommeViewer(Viewer):
         self._height = height
         self._width = width
         self.window = pyglet.window.Window(
-            width=width, height=height, display=display)
+            width=width+500, height=height, display=display)
         self.window.set_caption('Pommerman')
         self.isopen = True
         self._board_size = board_size
@@ -354,6 +354,8 @@ class PommeViewer(Viewer):
             batch=self._batch,
             group=layer_top)
         time_label.color = constants.TEXT_COLOR
+
+        # TODO: print q values here, or draw graph
         text.append(time_label)
         return text
 

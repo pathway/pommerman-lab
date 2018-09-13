@@ -42,7 +42,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     elif agent_type == "krl":
         agent_instance = agents.KerasRLAgent()
     elif agent_type == "dopamine":
-        agent_instance = agents.DopamineAgentFactory()
+        agent_instance = agents.DopamineAgentFactory(algorithm=agent_control)
     elif agent_type == "baselines":
         agent_instance = agents.BaselinesAgent()
     elif agent_type == "artful_dodger":
