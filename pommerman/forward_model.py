@@ -34,7 +34,7 @@ class ForwardModel(object):
         dic = {}
         extra_dic={'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
         for a in range(0, NUM_AGENTS):
-            self._track_agent_actions_extra.append(extra_dic)
+            self._track_agent_actions_extra.append(extra_dic.copy())
 
     def _print_tracking(self):
         return
@@ -561,7 +561,8 @@ class ForwardModel(object):
         # Update the board's flames.
         flame_positions = np.where(exploded_map == 1)
         for row, col in zip(flame_positions[0], flame_positions[1]):
-            curr_flames.append(characters.Flame((row, col), exploded_map_killer[row][col])  )
+            life = 2
+            curr_flames.append(characters.Flame((row, col), life, exploded_map_killer[row][col])  )
         for flame in curr_flames:
             curr_board[flame.position] = constants.Item.Flames.value
 
@@ -570,13 +571,15 @@ class ForwardModel(object):
             if curr_board[agent.position] == constants.Item.Flames.value:
                 # mark death
                 self._track_agent_actions_extra[agent.agent_id]['die'] += 1
-                killer_agent_id = exploded_map_killer[agent.position]
+                killer_agent_id = exploded_map_killer[agent.position] # this might be blank
+
+                # loop through flames, looking for the owner of the one that killed us
                 try:
                     self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
                 except:
-                    #print('killer tracking failed',killer_agent_id,agent.position)
+                    print('killer tracking failed',killer_agent_id,agent.position)
                     #print('killermap',exploded_map_killer)
-                    '''
+                    ''' Expect failure of 
                     killer tracking failed 255 (8, 8)
 killermap [[255 255 255 255 255 255 255 255 255 255 255]
  [255 255 255 255 255 255 255 255 255 255 255]
