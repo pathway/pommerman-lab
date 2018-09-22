@@ -21,6 +21,70 @@ def board_tick(la):
     la['Bomb']
     # la['Flames']
 
+import random
+def np_tumbler(input,tmbl):
+    if tmbl == 0:
+        pass
+    elif tmbl >= 4:
+        # reflect
+        input = np.flip(input, axis=0)
+        tmbl -= 4
+    if tmbl > 0:
+        input = np.rot90(input, k=tmbl, axes=(0, 1))
+    return input
+
+def np_tumbler_random(input):
+    tmbl = random.randint(0, 8)
+    return np_tumbler(input,tmbl)
+
+def np_tumbler_all(input):
+    res = [np_tumbler(input,tmbl) for tmbl in range(0, 8)]
+    return res
+
+def np_tumbler_all_uniq(input):
+    res=[]
+    for tmbl in range(0, 8):
+        nw = np_tumbler(input,tmbl)
+        exists = False
+        print('res:',res)
+        print('nw:',res)
+        for i in res:
+            print('res_i:', i)
+            if i==nw: exists=True
+        if not exists: res.append(nw)
+    return res
+'''
+a=np.array([[0,1],[2,3]])
+print(a)
+print(np_tumbler(a,1))
+print(np_tumbler_random(a))
+print(np_tumbler_all(a))
+print('uniq:',np_tumbler_all_uniq(a)) # this one doesnt seem to work
+'''
+
+# see  https://stackoverflow.com/questions/26646362/numpy-array-is-not-json-serializable
+import codecs, json
+
+def np_to_json(a):
+    b = a.tolist() # nested lists with same data, indices
+    dumps = json.dumps(b, sort_keys=True, indent=4) ### this saves the array in .json format
+    return dumps
+
+def json_to_np(obj_text):
+    b_new = json.loads(obj_text)
+    a_new = np.array(b_new)
+    return a_new
+
+
+def dict_nps_to_json(a):
+    jsk={}
+    for k in a.keys():
+        jsk[k]=np_to_json(a[k])
+    dumps = json.dumps(jsk, sort_keys=True, indent=4) ### this saves the array in .json format
+    return dumps
+
+
+
 class ObsTransformer(object):
     @staticmethod
     def featurize_full(obs):
@@ -39,7 +103,8 @@ class ObsTransformer(object):
             (board, bomb_blast_strength, bomb_life, position, ammo,
              blast_strength, can_kick, teammate, enemies))
 
-    def _center_sub_board(self, fullboard, board_size, viewsize, x, y,padval=1):
+    @staticmethod
+    def _center_sub_board(fullboard, board_size, viewsize, x, y,padval=1):
         #padval = 1  # padval 1 = rigid
         #  this doesnt work?: int(constants.Item.Rigid)  # Rigid
         short_rowpad = np.full((viewsize, board_size), padval)
@@ -60,17 +125,36 @@ class ObsTransformer(object):
         part_board = all_padded[xstart:xend, ystart:yend]
         return part_board
 
-    def center_board(self, allboards, board_size, viewsize, x, y):
+    @staticmethod
+    def center_board(allboards, board_size, viewsize, x, y):
         subboards={}
         for key in allboards.keys():
             if key=='main': padval=1
             else: padval=0
-            subboards[key] = self._center_sub_board(allboards[key],board_size,viewsize,x,y,padval)
+            subboards[key] = ObsTransformer._center_sub_board(allboards[key],board_size,viewsize,x,y,padval)
         return subboards
 
+    @staticmethod
+    def load_obs():
+        import pickle
+        f = open('fullobs.pkl', 'rb')
+        res = pickle.load(f)
+        f.close()
+        return res
 
-    def layerize_board(self, full_obs, allboards):
-        layer={}
+    @staticmethod
+    def save_obs(full_obs):
+        import pickle
+        print(full_obs)
+        f = open('fullobs.pkl', 'wb')
+        pickle.dump(full_obs, f)  # dump data to f
+        f.close()
+
+    @staticmethod
+    def get_named_layers_from_board(full_obs, allboards):
+        layer = {}
+
+        #self.save_obs(full_obs)
 
         board = allboards['main']
         bomb_blast_strength_board = allboards['bomb_blast_strength']
@@ -81,24 +165,24 @@ class ObsTransformer(object):
         layer['AgentDummy'] = ll.astype(int)
 
         ll = board == constants.Item.Agent0.value
-        layer['Agent'+str(constants.Item.Agent0.value)] = ll.astype(int)
+        layer['Agent' + str(constants.Item.Agent0.value)] = ll.astype(int)
 
         ll = board == constants.Item.Agent1.value
-        layer['Agent'+str(constants.Item.Agent1.value)] = ll.astype(int)
+        layer['Agent' + str(constants.Item.Agent1.value)] = ll.astype(int)
 
         ll = board == constants.Item.Agent2.value
-        layer['Agent'+str(constants.Item.Agent2.value)] = ll.astype(int)
+        layer['Agent' + str(constants.Item.Agent2.value)] = ll.astype(int)
 
         ll = board == constants.Item.Agent3.value
-        layer['Agent'+str(constants.Item.Agent3.value)] = ll.astype(int)
+        layer['Agent' + str(constants.Item.Agent3.value)] = ll.astype(int)
 
         layer['ENEMY'] = np.zeros_like(board, dtype=np.int64)
         for e in full_obs['enemies']:
-            layer['ENEMY'] += layer['Agent'+str(e.value)]
+            layer['ENEMY'] += layer['Agent' + str(e.value)]
 
         layer['ALLY'] = np.zeros_like(board, dtype=np.int64)
-        if full_obs['teammate'].value!= 9:
-            layer['ALLY'] += layer['Agent'+str(full_obs['teammate'].value)]
+        if full_obs['teammate'].value != 9:
+            layer['ALLY'] += layer['Agent' + str(full_obs['teammate'].value)]
 
         # basics
         ll = board == constants.Item.Passage.value
@@ -117,34 +201,21 @@ class ObsTransformer(object):
 
         # bomb-related
         # change this
-        ll = bomb_blast_strength_board > 0        #board == constants.Item.Bomb.value
-        layer['Bomb'] = ll.astype(int)
+        ll = bomb_blast_strength_board > 0  # board == constants.Item.Bomb.value
+        layer['Bomb'] = ll.astype(int)  # create binary layer with bomb position
+        # doing it this way does not suffer from confusion if agent is on top of bomb
+        # in which case board does not show the bomb
+
+        # add these to board...?
+        # layer['bomb_blast_strength_board'] = allboards['bomb_blast_strength']
+        # bomb_life_board = allboards['bomb_life']
 
         ll = board == constants.Item.Flames.value
         layer['Flames'] = ll.astype(int)
 
-        # make a bomb list
-        layer['bomb_list']=[]
-        if 0:
-            for r in board:
-                for c in r:
-                    print(r,c)
-
-
-        # -- grid stats
-        # Bomb Life: grid
-        # Bomb Blast Strength: grid
-
-        # -- this agent
-        # Ammo: int
-        # Can Kick: flag
-        # Blast strength: int (this agent)
-        # position: (1,2)
-
-        #fog
+        # fog
         ll = board == constants.Item.Fog.value
         layer['Fog'] = ll.astype(int)
-
 
         # powerup
         ll = board == constants.Item.Kick.value
@@ -158,6 +229,29 @@ class ObsTransformer(object):
 
         layer['POWER'] = layer['Kick'] + layer['ExtraBomb'] + layer['IncrRange']
 
+        return layer
+
+
+    @staticmethod
+    def layerize_board(layer):
+
+        # -- grid stats
+        # Board
+        # Bomb Life: grid
+        # Bomb Blast Strength: grid
+
+        # -- This agent ----
+        # Position: (1,2)
+        #
+        # POWERS --
+        # Ammo: int
+        # Can Kick: flag
+        # Blast strength: int (this agent)
+        #
+        # AGENTS ---
+        # Enemies: list of ids
+        # Teammate: id of teammate
+        # Alive: list of ids
 
 
 
@@ -167,23 +261,23 @@ class ObsTransformer(object):
 
         # plus NAV
         finals = ['Wood', 'ENEMY', 'POWER', 'ALLY', 'Fog', 'Flames', 'Bomb' ]
+
+        # start with first layer...
         res =np.expand_dims(layer['SOLID'],axis=0)
         #print(res)
 
         for ff in finals:
             res = np.concatenate( (res,  np.expand_dims(layer[ff],axis=0)),axis=0 )
             #print(res)
-
-        #print(res)
-        #layer_board = np.concatenate((np.expand_dims(n, axis=0), np.expand_dims(rr.astype(int), axis=0)), axis=0)
-        return res #, layer
+        return res
 
 
 
     '''
-    return both raw tensorflow arrays, and dict-layers
+    if this fn returned dict with components, we could do more with it
     '''
-    def featurize_partial(self,obs):
+    @staticmethod
+    def featurize_partial(obs):
         #print( obs["position"], obs["board"] )
         x=obs["position"][0]
         y=obs["position"][1]
@@ -195,47 +289,63 @@ class ObsTransformer(object):
         allboards['bomb_blast_strength']=obs["bomb_blast_strength"]
         allboards['bomb_life']=obs["bomb_life"]
 
-        bomb_blast_strength = obs["bomb_blast_strength"].reshape(-1) \
-            .astype(np.float32)
-        bomb_life = obs["bomb_life"].reshape(-1).astype(np.float32)
-        position = utility.make_np_float(obs["position"])
+        # non-board-shaped inputs
+        position = utility.make_np_float(obs["position"])       # TODO: add crosshair layer for self
         ammo = utility.make_np_float([obs["ammo"]])
         blast_strength = utility.make_np_float([obs["blast_strength"]])
         can_kick = utility.make_np_float([obs["can_kick"]])
         teammate = utility.make_np_float([obs["teammate"].value])
-        enemies = utility.make_np_float([e.value for e in obs["enemies"]])
+        enemies = utility.make_np_float([e.value for e in obs["enemies"]])  # TODO: add crosshair layer for enemies?
 
         # print(part_board)
-        if int(pomsettings.pomset.args.preproc_center):
-            allboards = self.center_board(allboards,constants.BOARD_SIZE,
-                int(pomsettings.pomset.args.preproc_center_viewsize), x, y)
+        # this setting should not be hidden away like this -- pass as arg
+        centered_allboards = ObsTransformer.center_board(allboards,constants.BOARD_SIZE,
+            int(pomsettings.pomset.args.preproc_center_viewsize), x, y)
+        allboards = centered_allboards
 
-        layers = None
-        if int(pomsettings.pomset.args.preproc_layersep):
-            #board, layers = self.layerize_board( obs, board )
-            board = self.layerize_board( obs, allboards)
-        else:
-            board=allboards['main']
+        layers = ObsTransformer.get_named_layers_from_board(obs, allboards)
+        allboards = ObsTransformer.layerize_board( layers )
 
-        board_flat = board.reshape(-1).astype(np.float32)
+        allboards_flat = allboards.reshape(-1).astype(np.float32)   # can we avoid flattening here?
 
-        # flatten the whole thing?
-        #board = part_board.reshape(-1).astype(np.float32)
-        #print(board.shape)
+        return {'allboards':allboards_flat,'position': position, 'attribs': np.array([ ammo, blast_strength, can_kick]).reshape(-1).astype(np.float32), 'teammate':teammate, 'enemies': enemies} #, layers
 
-        if pomsettings.pomset.args.preproc_obsitems=='BOARD':
-            return np.concatenate(
-                (board_flat,)) #, layers
-        elif pomsettings.pomset.args.preproc_obsitems=='ALL':
-            return np.concatenate(
-                (board_flat, bomb_blast_strength, bomb_life, position, ammo,
-                    blast_strength, can_kick, teammate, enemies)) #, layers
-        else:
-            return None #, layers
+
+    @staticmethod
+    def concat(a):
+        return np.concatenate( (a['allboards'], a['position'], a['attribs'],a['teammate'], a['enemies']) )
+
+
+
+    @staticmethod
+    def get_shape_of( outputs ):
+        pass
+
 
     @staticmethod
     def obs_space_shape():
+        # transform sample data, to get shape.
+        # seems weird but easier/more agile than trying to figure out the shape otherwise.
+        sample_obs = ObsTransformer.load_obs()
+        res = ObsTransformer.featurize_partial(sample_obs)
+        res = ObsTransformer.concat(res)
+        return res.shape
 
+    @staticmethod
+    def obs_space_shape_detailed():
+        # transform sample data, to get shape.
+        # seems weird but easier/more agile than trying to figure out the shape otherwise.
+        sample_obs = ObsTransformer.load_obs()
+        res = ObsTransformer.featurize_partial(sample_obs)
+        res = ObsTransformer.concat(res)
+        return res.shape
+        # below lines for non-homogenous shapes
+        shapes=[]
+        for r in res:
+            shapes.append(r.shape)
+        return shapes
+
+    def __obs_space_shape():
         # default full-size board
         bss = constants.BOARD_SIZE ** 2
 

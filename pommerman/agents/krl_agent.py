@@ -113,7 +113,7 @@ class KerasRLAgent(BaseAgent):
             regime_params = regime_params_base
             out_width=env.action_space.n
 
-            input_shape = ObsTransformer.obs_space_shape().shape
+            input_shape = ObsTransformer.obs_space_shape()
             input_x = Input(shape=(1,) + input_shape)
             #x = Reshape((1, 2, 2))(x)
 

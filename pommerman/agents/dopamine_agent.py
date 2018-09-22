@@ -37,7 +37,8 @@ class DopamineBridgedAgent_Pomm(object):
     '''
     def featurize(self,states):
         ot = ObsTransformer()
-        self._states = ot.featurize_partial(states)
+        states_dict = ot.featurize_partial(states)
+        self._states = ot.concat(states_dict)
         return self._states
 
     def act(self, states, deterministic):
@@ -46,7 +47,10 @@ class DopamineBridgedAgent_Pomm(object):
 
     def _store_transition(self, last_observation, action, reward, is_terminal):
         self._replay.add(last_observation, action, reward, is_terminal)
-        # add reflections/rotations of obs and action
+        # add reflections/rotations
+        # rotate obs: board
+        # rotate obs: coords
+        # rotate action
 
     def clear_replay(self):
         self.__replay.memory.reset()    # should work on both circular and prioritized replays
@@ -67,13 +71,15 @@ class DopamineBridgedAgent_Pomm(object):
       print('Agent: Saved (apparently memory is automatically saved too)')
 
     def pom_load_model(self, folder):
-      try:
-          #modelfile = folder + '/modelfile.bin'
-          if self.unbundle(folder, 1 , {} ):
-              print('Agent: Loaded (supposedly memory is automatically loaded too)')
-      except:
-          print('Agent: Load failed')
-          return
+        try:
+            #modelfile = folder + '/modelfile.bin'
+            if self.unbundle(folder, 1 , {} ):
+                print('Agent: Loaded (supposedly memory is automatically loaded too)')
+                print('Memory (full, total):',self._replay.memory.get_stats())
+
+        except:
+            print('Agent: Load failed')
+            return
 
     #Dopamine runner does not use these
     def observe(self, terminal, reward):
@@ -455,12 +461,14 @@ class Pom_BridgedAgent_DopamineDqn_RickRoller(Pom_BridgedAgent_DopamineDqn):
         q_delta = q_max-q_min
 
         # not used
-        self.sigma_floor = 0.1
-        self.sigma_current = 2.0*(self.epsilon_current + self.sigma_floor) * q_max
+        #self.sigma_floor = 0.1
+        #self.sigma_current = 2.0*(self.epsilon_current + self.sigma_floor) * q_max
         #noise = np.random.normal(0.0, self.sigma_current, 1)
 
+
         DELTA_RATIO = 0.75
-        Q_HARDFLOOR = 0.0 # never allow any action under this
+        Q_HARDFLOOR = 0.0 # never allow any action under this Q value
+
         sampled_floor = q_min + q_delta*DELTA_RATIO # np.abs(np.random.normal(0.0, self.sigma_current, 1)[0])
         #print(sampled_floor)
 
@@ -526,10 +534,12 @@ class DopamineAgentFactory(BaseAgent):
 
         self._sess = tf.Session('', config=tf.ConfigProto(allow_soft_placement=True))
 
+
         out_width = env.action_space.n
-        input_shape = ObsTransformer.obs_space_shape().shape
-        dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]
-        dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1  #
+        input_shape = ObsTransformer.obs_space_shape_detailed()
+
+        dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]    # dopamine OBSERVATION_SHAPE can be a tuple
+        dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1  # number of complete past frames
 
 
         if self.algorithm == "rainbow":
@@ -543,6 +553,7 @@ class DopamineAgentFactory(BaseAgent):
                 optimizer=optimizer,
                 update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
                 update_horizon=4, # n-step
+                #OBSERVATION_SHAPE=input_shape,STACK_SIZE=1,
                 vmax = 2.0
             )
 
@@ -569,7 +580,8 @@ class DopamineAgentFactory(BaseAgent):
                 epsilon_decay_period=5000,  # too high doesnt help.
                 optimizer=optimizer,
                 update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
-                update_horizon=4 # n-step
+                update_horizon=4, # n-step
+                #OBSERVATION_SHAPE = input_shape, STACK_SIZE = 1,
             ) #, enable_dueling_dqn=True )
 
         if self.algorithm == "rickroller":
@@ -611,6 +623,7 @@ class DopamineAgentFactory(BaseAgent):
         # not used
         self.dopamine_agent.lr=lr
 
+        print('Memory (full, total):',self.dopamine_agent._replay.memory.get_stats())
 
         return self.dopamine_agent
 

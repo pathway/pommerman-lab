@@ -30,7 +30,8 @@ class WrappedAgent(object):
     '''
     def act(self, states, deterministic=False, independent=False, fetch_tensors=None, buffered=True):
         ot = ObsTransformer()
-        featurized_states = ot.featurize_partial(states)
+        featurized_dict= ot.featurize_partial(states)
+        featurized_states = ot.concat(featurized_dict)
         return super(WrappedAgent, self).act(featurized_states , deterministic, independent, fetch_tensors, buffered)
 
 
@@ -71,7 +72,8 @@ class DQNNstepAgentWrapped(TensorforceSavableModel,WrappedAgent,DQNNstepAgent):
 class TensorForceAgent(BaseAgent):
     """The TensorForceAgent. Acts through the algorith, not here."""
     learner = True
-    agent_image = 'agent-tf'
+    #agent_image = 'agent-tf'
+    agent_image = 'agent-morpheus'
 
     def __init__(self, character=characters.Bomber, algorithm='ppo'):
         super(TensorForceAgent, self).__init__(character)
@@ -97,15 +99,14 @@ class TensorForceAgent(BaseAgent):
         else:
             actions = dict(type='int', num_actions=env.action_space.n)
 
-        print("shape : ",ObsTransformer.obs_space_shape().shape)
+        print("shape : ",ObsTransformer.obs_space_shape())
 
         if self.algorithm == "ppo":
 
             agent= PPOAgentWrapped(
-                states=dict(type='float', shape=ObsTransformer.obs_space_shape().shape ),
+                states=dict(type='float', shape=ObsTransformer.obs_space_shape()),
                 actions=actions,
                 discount=0.99,
-                double_q_model=True,
                 network=[
                     #dict(type='dense', size=64),
                     dict(type='dense', size=32),
@@ -122,7 +123,7 @@ class TensorForceAgent(BaseAgent):
 
         if self.algorithm == "dqn":
             agent =  DQNAgentWrapped(
-                states=dict(type='float', shape=ObsTransformer.obs_space_shape().shape),
+                states=dict(type='float', shape=ObsTransformer.obs_space_shape()),
                 actions=actions,
                 batching_capacity=10000,
                 target_sync_frequency=10,
@@ -154,7 +155,7 @@ class TensorForceAgent(BaseAgent):
 
         if self.algorithm == "ndqn":
             agent = DQNNstepAgentWrapped(
-                states=dict(type='float', shape=ObsTransformer.obs_space_shape().shape),
+                states=dict(type='float', shape=ObsTransformer.obs_space_shape()),
                 actions=actions,
                 network=[
                     dict(type='dense', size=32),

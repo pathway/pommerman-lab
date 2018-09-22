@@ -32,7 +32,7 @@ class ForwardModel(object):
         self._track_agent_actions_extra= []
 
         dic = {}
-        extra_dic={'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
+        extra_dic={'kick':0,'kill':0,'die':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
         for a in range(0, NUM_AGENTS):
             self._track_agent_actions_extra.append(extra_dic.copy())
 
@@ -275,6 +275,10 @@ class ForwardModel(object):
                     num_agent2, _ = crossings[border]
                     desired_agent_positions[num_agent2] = alive_agents[
                         num_agent2].position
+                    # TODO: add jostle score
+                    print('JOSTLE')
+                    self._track_agent_actions_extra[num_agent]['jostle'] += 1
+                    self._track_agent_actions_extra[num_agent2]['jostle'] += 1
                 else:
                     crossings[border] = (num_agent, True)
 
@@ -571,7 +575,12 @@ class ForwardModel(object):
             if curr_board[agent.position] == constants.Item.Flames.value:
                 # mark death
                 self._track_agent_actions_extra[agent.agent_id]['die'] += 1
-                killer_agent_id = exploded_map_killer[agent.position] # this might be blank
+
+                killer_agent_id = None
+                for flame in curr_flames:
+                    if flame.position == agent.position:
+                        killer_agent_id = flame._causer
+                        break
 
                 # loop through flames, looking for the owner of the one that killed us
                 try:
@@ -731,7 +740,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         reward_systems={}
         reward_systems['std'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.0,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':0.00,
             'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 1.0,
@@ -739,22 +748,58 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         reward_systems['pu-eater-anxious'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.0,'die':0.0,'pu_all':0.01,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.01,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':-0.002,
             'R_FACTOR_ATTEMPTS':[-0.001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
             'R_FACTOR_GAMESCORE' : 0.0,
               }
 
+        reward_systems['murder'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
+            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.5,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
+            'R_FACTOR_INVALID':-0.002,
+            'R_FACTOR_ATTEMPTS':[-0.001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
+            'R_FACTOR_GAMESCORE' : 1.0,
+              }
+
+
+        reward_systems['wood-burner'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.00,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
+            'R_FACTOR_INVALID':-0.002,
+            'R_FACTOR_ATTEMPTS':[-0.0001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+
+        reward_systems['jostler'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.5,'pu_all':0.00,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':-0.002,
+            'R_FACTOR_ATTEMPTS':[-0.0001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+            }
+
+
+
+        reward_systems['wood-burner-murder'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.5,'die':0.0,'jostle':0.0,'pu_all':0.00,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
+            'R_FACTOR_INVALID':-0.002,
+            'R_FACTOR_ATTEMPTS':[-0.0001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
+            'R_FACTOR_GAMESCORE' : 0.0,
+              }
+
+
         reward_systems['shaped-001'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.02,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':1.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':1.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':-0.1,
             'R_FACTOR_ATTEMPTS':[-0.1, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 10.0,
               }
         reward_systems['survival-time'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.01,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':0.00,
             'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 0.0,
@@ -762,7 +807,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         reward_systems['survival-nonstop-valid'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.01,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':-0.005,
             'R_FACTOR_ATTEMPTS':[-0.005, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 0.0,
@@ -770,14 +815,14 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         reward_systems['survive-valid-nogamescore-mix1'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.005,
-            'R_FACTORS_EXTRA':{'kick':0.01,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
+            'R_FACTORS_EXTRA':{'kick':0.01,'kill':0.5,'die':-2.0,'jostle':0.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
             'R_FACTOR_INVALID':-0.01,
             'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 0.0,
               }
         reward_systems['anxious-valid-nogamescore-mix2'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.00,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.5,'die':-2.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.5,'die':-2.0,'jostle':0.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':-0.01,
             'R_FACTOR_ATTEMPTS':[-0.02, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 0.0,
