@@ -155,6 +155,7 @@ class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
             last_obs = initial_observation
 
             while True:
+                self.environment.gym._q_values_cache = self.agent._q_values_cache
                 observation, terminal, step_reward  = self.environment.execute(action)
 
                 # allow agent to learn model
@@ -628,7 +629,7 @@ class DopamineAgentFactory(BaseAgent):
             print("")
             print("  <<>> <<>> <<>> <<>> <<>> r u b i c o n <<>> <<>> <<>> <<>> <<>>  ")
             print("")
-            print("   _ _ _\n  /_/_/_/\\\n /_/_/_/\/\\\n/_/_/_/\/\/\\\n\_\_\_\/\/\/\n \_\_\_\/\/\n  \_\_\_\/")
+            print("{0}   _ _ _\n{0}  /_/_/_/\\\n{0} /_/_/_/\/\\\n{0}/_/_/_/\/\/\\\n{0}\_\_\_\/\/\/\n{0} \_\_\_\/\/\n{0}  \_\_\_\/".format("                           "))
             print("")
             print("")
             print("  <<>> <<>> <<>> <<>> <<>> r u b i c o n <<>> <<>> <<>> <<>> <<>>  ")
@@ -639,19 +640,19 @@ class DopamineAgentFactory(BaseAgent):
             # Reinforcement Learning Agent
             optimizer = tf.train.AdamOptimizer(learning_rate=lr)
             self.dopamine_agent = Pom_BridgedAgent_DopamineDqn_Rubicon(self._sess, num_actions=env.action_space.n,
-                min_replay_history=32,  # minimize
-                target_update_period=100,
+                min_replay_history=600,  # minimize
+                target_update_period=1000,
                 # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
-                epsilon_train=0.2,
+                epsilon_train=0.1,
                 # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
                 epsilon_eval=0.001,
                 epsilon_decay_period=1000,  # too high doesnt help.
                 optimizer=optimizer,
-                update_period=10,
+                update_period=20,
                 # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
-                update_horizon=3  # n-step
+                update_horizon=1  # n-step
                 )  # , enable_dueling_dqn=True )
-            self.dopamine_agent.post_setup()
+            #self.dopamine_agent.post_setup()
 
             # eval_mode == False # means training
             #self.dopamine_agent.eval_mode = False

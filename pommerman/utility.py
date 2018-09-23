@@ -68,19 +68,21 @@ def make_board(size, num_rigid=0, num_wood=0):
                 return board,(row,col)
 
     def lay_wall(value, num_left, coordinates, board):
-        #while True:
-        #    x, y = random.sample(coordinates, 1)[0]
-        #    if board[x, y]!=0 or board[y, x]!=0:
-        #        continue
-        #    if (x, y) in coordinates:
-        #        coordinates.remove((x, y))
-        #    if (y,x) in coordinates:
-        #        coordinates.remove((y, x))
-        #    if board[x, y]==0 and board[y, x]==0:
-        #        board[x, y] = value
-        #        board[y, x] = value
-        #        num_left -= 2
-        #        return num_left
+        while True:
+            x, y = random.sample(coordinates, 1)[0]
+            if board[x, y]!=0 or board[y, x]!=0:
+                continue
+            if (x, y) in coordinates:
+                coordinates.remove((x, y))
+            if (y,x) in coordinates:
+                coordinates.remove((y, x))
+            if board[x, y]==0 and board[y, x]==0:
+                board[x, y] = value
+                board[y, x] = value
+                num_left -= 2
+                return num_left
+
+    def lay_wall_original(value, num_left, coordinates, board):
         '''Lays all of the walls on a board'''
         x, y = random.sample(coordinates, 1)[0]
         coordinates.remove((x, y))

@@ -62,6 +62,9 @@ class Viewer(object):
     def set_board(self, state):
         self._board_state = state
 
+    def set_info_dict(self, info_dict):
+        self._info_dict= info_dict
+
     def set_agents(self, agents):
         self._agents = agents
         self._agent_count = len(agents)
@@ -228,10 +231,13 @@ class PommeViewer(Viewer):
         width = math.ceil(board_height + board_height / 4 +
                           (constants.BORDER_SIZE * 2) + constants.MARGIN_SIZE)
 
+        # add width for extra data
+        self.SIDE_WINDOW_WIDTH = 1000
+
         self._height = height
         self._width = width
         self.window = pyglet.window.Window(
-            width=width+500, height=height, display=display)
+            width=width+self.SIDE_WINDOW_WIDTH, height=height, display=display)
         self.window.set_caption('Pommerman')
         self.isopen = True
         self._board_size = board_size
@@ -265,8 +271,56 @@ class PommeViewer(Viewer):
         board = self.render_main_board()
         agents_board = self.render_agents_board()
 
+        data_board = self.render_data_board()
+
         self._batch.draw()
         self.window.flip()
+
+    def render_data_board(self):
+        text = []
+        board_top = self.board_top(y_offset=8)
+
+        qs = list(self._info_dict['_q_values_cache'])
+
+        x_c=self._width + 300
+        y_c=board_top-300
+
+        def add_label(label, val,dx,dy):
+            form = "{:6.4f}"
+            str_num=form.format(val)
+            col = constants.TEXT_COLOR
+            if val<0.0: col=  (255, 50, 50, 255)
+            if val>0.1: col=  (50, 255, 50, 255)
+
+            time_label = pyglet.text.Label(
+            str_num,
+            font_name='Arial',
+            font_size=12,
+            x=x_c + dx,
+            y=y_c + dy,
+            batch=self._batch,
+            group=LAYER_TOP)
+            time_label.color = col
+            text.append(time_label)
+            return text
+
+        Stop = 0
+        Up = 1
+        Down = 2
+        Left = 3
+        Right = 4
+        Bomb = 5
+
+        DV=40
+        DH=100
+        #info_text += str(val)+ '      '
+        add_label('S',qs[0], 0, 0)
+        add_label('U',qs[1], 0, DV)
+        add_label('D',qs[2], 0,-1*DV)
+        add_label('L',qs[3],-1*DH,0)
+        add_label('R',qs[4], 1*DH,0)
+        add_label('B',qs[5],-3*DH,0)
+
 
     def render_main_board(self):
         board = self._board_state
@@ -328,7 +382,7 @@ class PommeViewer(Viewer):
     def render_background(self):
         image_pattern = pyglet.image.SolidColorImagePattern(
             color=constants.BACKGROUND_COLOR)
-        image = image_pattern.create_image(self._width, self._height)
+        image = image_pattern.create_image(self._width + self.SIDE_WINDOW_WIDTH, self._height)
         return pyglet.sprite.Sprite(
             image, 0, 0, batch=self._batch, group=LAYER_BACKGROUND)
 
