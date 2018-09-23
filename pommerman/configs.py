@@ -31,6 +31,7 @@ def ffa_competition_env():
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
         'render_fps': constants.RENDER_FPS,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -50,6 +51,7 @@ def ffa_competition_fast_env():
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
         'render_fps': 1000,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -71,6 +73,29 @@ def team_competition_env():
         'render_fps': constants.RENDER_FPS,
         'agent_view_size': constants.AGENT_VIEW_SIZE,
         'is_partially_observable': True,
+        'env': env_entry_point,
+    }
+    agent = characters.Bomber
+    return locals()
+
+
+def team_competition_fast_env():
+    """Start up a Team config with the competition settings."""
+    env = envs.v0.Pomme
+    game_type = constants.GameType.Team
+    env_entry_point = 'pommerman.envs.v0:Pomme'
+    env_id = 'PommeTeamCompetitionFast-v0'
+    env_kwargs = {
+        'game_type': game_type,
+        'board_size': constants.BOARD_SIZE,
+        'num_rigid': constants.NUM_RIGID,
+        'num_wood': constants.NUM_WOOD,
+        'num_items': constants.NUM_ITEMS,
+        'max_steps': constants.MAX_STEPS,
+        'render_fps': 1000,
+        'agent_view_size': constants.AGENT_VIEW_SIZE,
+        'is_partially_observable': True,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -90,6 +115,7 @@ def ffa_v0_fast_env():
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
         'render_fps': 1000,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -110,6 +136,7 @@ def ffa_v1_env():
         'first_collapse': constants.FIRST_COLLAPSE,
         'max_steps': constants.MAX_STEPS,
         'render_fps': constants.RENDER_FPS,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -129,6 +156,7 @@ def team_v0_env():
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
         'render_fps': constants.RENDER_FPS,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -148,6 +176,7 @@ def team_v0_fast_env():
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
         'render_fps': 2000,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
@@ -171,6 +200,7 @@ def radio_v2_env():
         'radio_vocab_size': constants.RADIO_VOCAB_SIZE,
         'radio_num_words': constants.RADIO_NUM_WORDS,
         'render_fps': constants.RENDER_FPS,
+        'env': env_entry_point,
     }
     agent = characters.Bomber
     return locals()
