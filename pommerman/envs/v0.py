@@ -21,6 +21,7 @@ import random
 
 
 class Pomme(gym.Env):
+    '''The base pommerman env.'''
     metadata = {
         'render.modes': ['human', 'rgb_array', 'rgb_pixel'],
     }
@@ -39,8 +40,10 @@ class Pomme(gym.Env):
                  num_items=None,
                  max_steps=1000,
                  is_partially_observable=False,
+                 env=None,
                  **kwargs):
         self._render_fps = render_fps
+        self._intended_actions = []
         self._agents = None
         self._game_type = game_type
         self._board_size = board_size
@@ -51,6 +54,7 @@ class Pomme(gym.Env):
         self._max_steps = max_steps
         self._viewer = None
         self._is_partially_observable = is_partially_observable
+        self._env = env
 
         self.training_agent = None
         self.model = forward_model.ForwardModel()
@@ -155,7 +159,7 @@ class Pomme(gym.Env):
 
 
     def make_items(self):
-        self._items = utility.make_items(self._board, self._bombs,  self._num_items, self._num_bonus_powerups)
+        self._items = utility.make_items(self._board, self._num_items, self._num_bonus_powerups)
 
         # now place bonus bombs
         nbb= self._num_bonus_bombs
@@ -172,7 +176,8 @@ class Pomme(gym.Env):
     def get_observations(self):
         self.observations = self.model.get_observations(
             self._board, self._agents, self._bombs,
-            self._is_partially_observable, self._agent_view_size)
+            self._is_partially_observable, self._agent_view_size,
+            self._game_type, self._env)
         return self.observations
 
     def _get_rewards(self):
@@ -228,6 +233,8 @@ class Pomme(gym.Env):
         return [seed]
 
     def step(self, actions):
+        self._intended_actions = actions
+
         max_blast_strength = self._agent_view_size or 10
         result = self.model.step(
             actions,
@@ -259,6 +266,11 @@ class Pomme(gym.Env):
         if done and False:
             print("REWARD:",reward,self._step_count)
 
+        if done:
+            # Callback to let the agents know that the game has ended.
+            for agent in self._agents:
+                agent.episode_end(reward[agent.agent_id])
+
         self._step_count += 1
         return obs, reward, done, info
 
@@ -267,8 +279,7 @@ class Pomme(gym.Env):
                close=False,
                record_pngs_dir=None,
                record_json_dir=None,
-               do_sleep=True
-    ):
+               do_sleep=True):
         if close:
             self.close()
             return
@@ -364,7 +375,8 @@ class Pomme(gym.Env):
             'agents': self._agents,
             'bombs': self._bombs,
             'flames': self._flames,
-            'items': [[k, i] for k, i in self._items.items()]
+            'items': [[k, i] for k, i in self._items.items()],
+            'intended_actions': self._intended_actions
         }
         for key, value in ret.items():
             ret[key] = json.dumps(value, cls=utility.PommermanJSONEncoder)
@@ -405,13 +417,12 @@ class Pomme(gym.Env):
             moving_direction = b['moving_direction']
             if moving_direction is not None:
                 moving_direction = constants.Action(moving_direction)
-            self._bombs.append(characters.Bomb(
-                bomber, tuple(b['position']), int(b['life']),
-                int(b['blast_strength']), moving_direction)
-            )
+            self._bombs.append(
+                characters.Bomb(bomber, tuple(b['position']), int(b['life']),
+                                int(b['blast_strength']), moving_direction))
 
         self._flames = []
-        flameArray = json.loads(self._init_game_state['flames'])
-        for f in flameArray:
+        flame_array = json.loads(self._init_game_state['flames'])
+        for f in flame_array:
             self._flames.append(
                 characters.Flame(tuple(f['position']), f['life']))

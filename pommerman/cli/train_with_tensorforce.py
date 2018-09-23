@@ -22,8 +22,32 @@ from pommerman.agents import TensorForceAgent
 import numpy as np
 
 from pommerman.cli.cliutil import *
+CLIENT = docker.from_env()
 
-client = docker.from_env()
+
+def clean_up_agents(agents):
+    """Stops all agents"""
+    return [agent.shutdown() for agent in agents]
+
+
+class WrappedEnv(OpenAIGym):
+    '''An Env Wrapper used to make it easier to work 
+    with multiple agents'''
+    def __init__(self, gym, visualize=False):
+        self.gym = gym
+        self.visualize = visualize
+
+    def execute(self, actions):
+        if self.visualize:
+            self.gym.render()
+
+        obs = self.gym.get_observations()
+        all_actions = self.gym.act(obs)
+        all_actions.insert(self.gym.training_agent, actions)
+        state, reward, terminal, _ = self.gym.step(all_actions)
+        agent_state = self.gym.featurize(state[self.gym.training_agent])
+        agent_reward = reward[self.gym.training_agent]
+        return agent_state, terminal, agent_reward
 
 
 def main():
@@ -38,7 +62,7 @@ def main():
     # TODO: After https://github.com/MultiAgentLearning/playground/pull/40
     #       this is still missing the docker_env_dict parsing for the agents.
     agents = [
-        helpers.make_agent_from_string(agent_string, agent_id+1000)
+        helpers.make_agent_from_string(agent_string, agent_id + 1000)
         for agent_id, agent_string in enumerate(args.agents.split(","))
     ]
 
