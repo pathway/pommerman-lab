@@ -180,6 +180,11 @@ class ObsTransformer(object):
         for e in full_obs['enemies']:
             layer['ENEMY'] += layer['Agent' + str(e.value)]
 
+        # assuming agent in middle
+        sidelen = board.shape[0]
+        layer['SELF'] = np.zeros_like(board, dtype=np.int64)
+        layer['SELF'][ sidelen//2 ][  sidelen //2 ] = 1
+
         layer['ALLY'] = np.zeros_like(board, dtype=np.int64)
         if full_obs['teammate'].value != 9:
             layer['ALLY'] += layer['Agent' + str(full_obs['teammate'].value)]
@@ -207,8 +212,8 @@ class ObsTransformer(object):
         # in which case board does not show the bomb
 
         # add these to board...?
-        # layer['bomb_blast_strength_board'] = allboards['bomb_blast_strength']
-        # bomb_life_board = allboards['bomb_life']
+        layer['bomb_blast_strength'] = allboards['bomb_blast_strength']
+        layer['bomb_life'] = allboards['bomb_life']
 
         ll = board == constants.Item.Flames.value
         layer['Flames'] = ll.astype(int)
@@ -260,7 +265,7 @@ class ObsTransformer(object):
         #print(layer)
 
         # plus NAV
-        finals = ['Wood', 'ENEMY', 'POWER', 'ALLY', 'Fog', 'Flames', 'Bomb' ]
+        finals = ['SELF','Wood', 'ENEMY', 'POWER', 'ALLY', 'Fog', 'Flames', 'Bomb','bomb_blast_strength','bomb_life' ]
 
         # start with first layer...
         res =np.expand_dims(layer['SOLID'],axis=0)
@@ -306,9 +311,9 @@ class ObsTransformer(object):
         layers = ObsTransformer.get_named_layers_from_board(obs, allboards)
         allboards = ObsTransformer.layerize_board( layers )
 
-        allboards_flat = allboards.reshape(-1).astype(np.float32)   # can we avoid flattening here?
+        #allboards_flat = allboards.reshape(-1).astype(np.float32)   # can we avoid flattening here?
 
-        return {'allboards':allboards_flat,'position': position, 'attribs': np.array([ ammo, blast_strength, can_kick]).reshape(-1).astype(np.float32), 'teammate':teammate, 'enemies': enemies} #, layers
+        return {'allboards':allboards, 'position': position, 'attribs': np.array([ ammo, blast_strength, can_kick]).reshape(-1).astype(np.float32), 'teammate':teammate, 'enemies': enemies} #, layers
 
 
     @staticmethod
@@ -327,23 +332,32 @@ class ObsTransformer(object):
         # transform sample data, to get shape.
         # seems weird but easier/more agile than trying to figure out the shape otherwise.
         sample_obs = ObsTransformer.load_obs()
-        res = ObsTransformer.featurize_partial(sample_obs)
-        res = ObsTransformer.concat(res)
+        res = obs_preproc_strategy(sample_obs,strat='board_3d')
         return res.shape
+
+
+    @staticmethod
+    def obs_preproc_strategy(state, strat="identity"):
+        if strat == "identity": return state
+        if strat=="partial_flat":
+            res = ObsTransformer.featurize_partial(state)
+            res = ObsTransformer.concat(res)
+            return res
+        if strat=="board_3d":
+            res = ObsTransformer.featurize_partial(state)
+            res = res['allboards']
+            return res
+        return state
+
 
     @staticmethod
     def obs_space_shape_detailed():
         # transform sample data, to get shape.
         # seems weird but easier/more agile than trying to figure out the shape otherwise.
         sample_obs = ObsTransformer.load_obs()
-        res = ObsTransformer.featurize_partial(sample_obs)
-        res = ObsTransformer.concat(res)
+        res = ObsTransformer.obs_preproc_strategy(sample_obs,strat="board_3d")
         return res.shape
-        # below lines for non-homogenous shapes
-        shapes=[]
-        for r in res:
-            shapes.append(r.shape)
-        return shapes
+
 
     def __obs_space_shape():
         # default full-size board

@@ -50,9 +50,12 @@ file_names = [
     'Passage', 'Rigid', 'Wood', 'Bomb', 'Flames', 'Fog', 'ExtraBomb',
     'IncrRange', 'Kick', 'AgentDummy', 'Agent0', 'Agent1', 'Agent2', 'Agent3',
     'AgentDummy-No-Background', 'Agent0-No-Background', 'Agent1-No-Background',
-    'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',
-    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus'
+    'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',]
+
+file_names += [
+    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon'
 ]
+
 IMAGES_DICT = {
     num: {
         'id': num,

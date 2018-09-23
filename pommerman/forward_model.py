@@ -276,7 +276,7 @@ class ForwardModel(object):
                     desired_agent_positions[num_agent2] = alive_agents[
                         num_agent2].position
                     # TODO: add jostle score
-                    print('JOSTLE')
+                    #print('JOSTLE')
                     self._track_agent_actions_extra[num_agent]['jostle'] += 1
                     self._track_agent_actions_extra[num_agent2]['jostle'] += 1
                 else:

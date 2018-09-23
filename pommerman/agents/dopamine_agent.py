@@ -37,8 +37,7 @@ class DopamineBridgedAgent_Pomm(object):
     '''
     def featurize(self,states):
         ot = ObsTransformer()
-        states_dict = ot.featurize_partial(states)
-        self._states = ot.concat(states_dict)
+        self._states = ot.obs_preproc_strategy(states)
         return self._states
 
     def act(self, states, deterministic):
@@ -108,6 +107,7 @@ class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
         old_episode_finished = False
 
         writer = tf.summary.FileWriter("tf_output_logdir", self.agent._sess.graph)
+        #writer.add_summary(summary)
 
         episodes_done_now = 0
 
@@ -182,7 +182,8 @@ class DopamineRunner(tensorforce.execution.base_runner.BaseRunner):
                     action = self.agent.step(step_reward, feat_obs, deterministic=deterministic)
 
                     #last_obs = observation
-
+                #for variable in slim.get_model_variables():
+                #    tf.summary.histogram(variable.op.name, variable)
 
             # action=self.agent.step(reward=step_reward, observation=observation) # ???
 
@@ -534,7 +535,7 @@ class DopamineAgentFactory(BaseAgent):
 
         self._sess = tf.Session('', config=tf.ConfigProto(allow_soft_placement=True))
 
-
+        # default shapes
         out_width = env.action_space.n
         input_shape = ObsTransformer.obs_space_shape_detailed()
 
@@ -618,6 +619,46 @@ class DopamineAgentFactory(BaseAgent):
             #self.dopamine_agent.eval_mode = False
 
 
+        if self.algorithm == "rubicon":
+            self.agent_image = 'agent-rubicon'
+
+            dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape  # dopamine OBSERVATION_SHAPE
+
+        # originally this used rmsoptimizer
+            print("")
+            print("  <<>> <<>> <<>> <<>> <<>> r u b i c o n <<>> <<>> <<>> <<>> <<>>  ")
+            print("")
+            print("   _ _ _\n  /_/_/_/\\\n /_/_/_/\/\\\n/_/_/_/\/\/\\\n\_\_\_\/\/\/\n \_\_\_\/\/\n  \_\_\_\/")
+            print("")
+            print("")
+            print("  <<>> <<>> <<>> <<>> <<>> r u b i c o n <<>> <<>> <<>> <<>> <<>>  ")
+            print("")
+
+
+            # Reasonably Incompetent Champion Karateka
+            # Reinforcement Learning Agent
+            optimizer = tf.train.AdamOptimizer(learning_rate=lr)
+            self.dopamine_agent = Pom_BridgedAgent_DopamineDqn_Rubicon(self._sess, num_actions=env.action_space.n,
+                min_replay_history=32,  # minimize
+                target_update_period=100,
+                # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
+                epsilon_train=0.2,
+                # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
+                epsilon_eval=0.001,
+                epsilon_decay_period=1000,  # too high doesnt help.
+                optimizer=optimizer,
+                update_period=10,
+                # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
+                update_horizon=3  # n-step
+                )  # , enable_dueling_dqn=True )
+            self.dopamine_agent.post_setup()
+
+            # eval_mode == False # means training
+            #self.dopamine_agent.eval_mode = False
+
+
+
+
         self._sess.run(tf.global_variables_initializer())
 
         # not used
@@ -631,32 +672,40 @@ class DopamineAgentFactory(BaseAgent):
 
 
 
-from .. import constants
-from .. import characters
-from . import random_agent
-from . import base_agent
-from . import simple_agent
+class Pom_BridgedAgent_DopamineDqn_Rubicon(dopamine.agents.dqn.dqn_agent.DQNAgent, DopamineBridgedAgent_Pomm):
 
-class CompositeValueAgent(base_agent.BaseAgent):
-    """"""
-    agents = {}
+    def featurize(self,states):
+        ot = ObsTransformer()
+        states_dict = ot.featurize_partial(states)
+        self._states = states_dict['allboards'] # only use board tensor as obs
+        return self._states
 
-    def __init__(self, character=characters.Bomber):
-        self._character = character
-        self.agents['random']=random_agent.RandomAgent()
-        self.agents['simple'] = simple_agent.SimpleAgent()
 
-    def act(self, obs, action_space):
-        thresh = constants.AGENT_COMPOSITE_RATIO
-        # 1.0 : HARDEST always simple never random
-        # 0.0:  EASIEST never simple always random
-        if random.random() >= thresh:
-            chosen_agent='random'
+    def _network_template(self, state):
+        """Builds the convolutional network used to compute the agent's Q-values.
+        Args:
+          state: `tf.Tensor`, contains the agent's current state.
+        Returns:
+          net: _network_type object containing the tensors output by the network.
+        """
+        #print(net)
 
-            # at least inform this agent so it can pickup where it left off
-            self.agents['simple']._inform(obs)
-        else:
-            chosen_agent='simple'
+        # input with viewsize=4: 1, 11, 9, 9, 1
 
-        res = self.agents[chosen_agent].act(obs, action_space)
+        # (batch, depth, height, width, channels)
+        net = tf.cast(state, tf.float32)
+        net = slim.conv3d(net, 3, [11, 5, 5], stride=[11,2,2], padding="VALID")
+        net = slim.flatten(net)
+        #net = slim.fully_connected(net,8)
+        q_values = slim.fully_connected(net, self.num_actions, activation_fn=None)
+        res =  self._get_network_type()(q_values )
+
+        # summarize onscreen at startup
+        model_vars = tf.trainable_variables()
+        slim.model_analyzer.analyze_vars(model_vars, print_info=True)
+        #for variable in slim.get_model_variables():
+        #    tf.summary.histogram(variable.op.name, variable)
+        #tf.contrib.layers.summarize_tensors()
+
         return res
+
