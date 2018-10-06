@@ -13,7 +13,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     
     agent_type, agent_control = agent_string.split("::")
 
-    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines","dopamine"]
+    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines","dopamine","sbl"]
 
     agent_instance = None
 
@@ -48,6 +48,8 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.DopamineAgentFactory(algorithm=agent_control)
     elif agent_type == "baselines":
         agent_instance = agents.BaselinesAgent()
+    elif agent_type == "sbl":
+        agent_instance = agents.StableBaselinesAgentFactory()
     elif agent_type == "artful_dodger":
         agent_instance = agents.ArtfulDodgerAgent()
 

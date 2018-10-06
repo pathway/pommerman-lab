@@ -356,7 +356,16 @@ class ObsTransformer(object):
         # seems weird but easier/more agile than trying to figure out the shape otherwise.
         sample_obs = ObsTransformer.load_obs()
         res = ObsTransformer.obs_preproc_strategy(sample_obs,strat="board_3d")
-        return res.shape
+        space = spaces.Box(low=0,high=10,shape=res.shape)
+        return space
+
+    @staticmethod
+    def obs_space_shape_detailed_tuple():
+        # transform sample data, to get shape.
+        # seems weird but easier/more agile than trying to figure out the shape otherwise.
+        sample_obs = ObsTransformer.load_obs()
+        res = ObsTransformer.obs_preproc_strategy(sample_obs,strat="board_3d")
+        return res
 
 
     def __obs_space_shape():

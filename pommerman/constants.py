@@ -53,7 +53,7 @@ FILE_NAMES = [
     'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',]
 
 FILE_NAMES += [
-    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon'
+    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon','agent-sbl'
 ]
 
 IMAGES_DICT = {

@@ -3,6 +3,9 @@ import os
 from tensorforce.contrib.openai_gym import OpenAIGym
 import json
 
+from pommerman.agents.agentlibs import *
+
+
 def save_agent(agent,agentlabel):
     print("Saving agent ",agentlabel)
     agent.save_model(agentlabel+'/')
@@ -146,6 +149,15 @@ class WrappedEnv(OpenAIGym):
         self.gym = gym
         self.visualize = visualize
 
+        self.action_space = self.gym.action_space               # TODO: return only single space
+        # self.observation_space = self.gym.observation_space     # TODO: return only single space
+
+        self.observation_space = ObsTransformer.obs_space_shape_detailed()
+
+        self.reward_range = self.gym.reward_range               # TODO: return only single space
+        self.metadata = self.gym.metadata               # TODO: return only single space
+        self.spec = self.gym.spec                           # TODO: return only single space
+
     def execute(self, actions):
         if self.visualize:
             self.gym.render()
@@ -189,7 +201,16 @@ class TransformedEnv(WrappedEnv):
         r = rewards
         return r
 
-    def _step(self,all_actions):
+
+    def step(self,action):  # single-agent step
+        agent_state, terminal, agent_reward = self.execute(action)
+
+        state = ObsTransformer.featurize_partial(agent_state)
+        state = state['allboards']
+
+        return state, agent_reward, terminal,  {}
+
+    def _step(self,all_actions): # inner step with ALL actions, obs, rewards
         txactions= self._transform_actions(all_actions)
         state, reward, terminal, _ = self.gym.step(txactions)
         return state, reward, terminal, _
@@ -237,8 +258,12 @@ class TransformedEnv(WrappedEnv):
 
     def reset(self):
         obs = self.gym.reset()
+        agent_obs = obs[self.gym.training_agent]
+        obs = ObsTransformer.featurize_partial(agent_obs)
+        obs = obs['allboards']
+
         #agent_obs = self.gym.featurize(obs[self.gym.training_agent])
         #txobs = self._transform_obs(agent_obs)
 
 		# TODO: why was this index 3?
-        return obs[self.gym.training_agent]
+        return obs

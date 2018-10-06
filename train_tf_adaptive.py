@@ -31,6 +31,8 @@ import pandas as pd
 import collections
 from statistics import mean
 
+from stable_baselines.bench import Monitor
+from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 
 client = docker.from_env()
@@ -110,17 +112,7 @@ def main():
 
     # some agents need to be initialized this way (generally, learning agents)
     print('Learning rate',lr)
-    training_agent = training_agent_factory.initialize(env,lr)
 
-    atexit.register(functools.partial(clean_up_agents, agents))
-    wrapped_env = TransformedEnv(env, visualize=args.render)
-
-    agent_runner = training_agent_factory.get_runner(wrapped_env)
-
-    maxlen_perf_q = 3
-    perf_q = collections.deque()
-
-    constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
 
     agent_label = args.agent_label
     if agent_label:
@@ -128,6 +120,31 @@ def main():
         ss=agent_label
     else:
         ss = 'agent-saved-test'
+
+
+
+    atexit.register(functools.partial(clean_up_agents, agents))
+
+    env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
+    log_dir = ss
+    env = Monitor(env, log_dir, allow_early_resets=True)
+
+    if 1:
+        NUM_PROCS = 28
+        env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
+    else:
+        env = DummyVecEnv([lambda: env])
+
+    training_agent = training_agent_factory.initialize(env,lr)
+
+        # can be used by single agent (though not efficiently)
+
+    agent_runner = training_agent_factory.get_runner(env)
+
+    maxlen_perf_q = 3
+    perf_q = collections.deque()
+
+    constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
 
     # try to load
     training_agent.pom_load_model(ss)
