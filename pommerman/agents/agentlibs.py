@@ -311,6 +311,8 @@ class ObsTransformer(object):
         layers = ObsTransformer.get_named_layers_from_board(obs, allboards)
         allboards = ObsTransformer.layerize_board( layers )
 
+        allboards = allboards.transpose(1, 2, 0) # put channels at the end for tensorflow
+
         #allboards_flat = allboards.reshape(-1).astype(np.float32)   # can we avoid flattening here?
 
         return {'allboards':allboards, 'position': position, 'attribs': np.array([ ammo, blast_strength, can_kick]).reshape(-1).astype(np.float32), 'teammate':teammate, 'enemies': enemies} #, layers

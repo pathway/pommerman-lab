@@ -129,8 +129,9 @@ def main():
     log_dir = ss
     env = Monitor(env, log_dir, allow_early_resets=True)
 
-    if 1:
-        NUM_PROCS = 28
+
+    if not args.render:
+        NUM_PROCS = 70
         env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
     else:
         env = DummyVecEnv([lambda: env])
@@ -147,6 +148,7 @@ def main():
     constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
 
     # try to load
+    ss='./stable_agent.pkl'
     training_agent.pom_load_model(ss)
 
     # continue stats where we left off
@@ -224,7 +226,7 @@ def main():
                 'secs_nondet': delta_seconds_nondet,
                 'avg_steps_nondet': avg_steps_nondet,
 
-                'lr':training_agent.lr,
+                'lr': 0.0, #training_agent.lr,
                 'epsilon': training_agent.epsilon_current }, ignore_index=True)
 
         '''
@@ -253,8 +255,8 @@ def main():
         print(rdf)
 
         # update stats log
-        rdf.to_csv(csv_fn,index=False)
-
+        ##rdf.to_csv(csv_fn,index=False)
+        ##TODO: repair this?
 
     #save_agent(agent,ss)
     training_agent.pom_save_model(ss)

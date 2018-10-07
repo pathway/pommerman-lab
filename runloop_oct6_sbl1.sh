@@ -1,29 +1,28 @@
 
 
 #rew=std
-rew=murder
+#rew=murder
+rew=murder-shaped
 #rew=survival-time
 #rew=pu-eater-anxious
 
 ag=runloop_oct6_sbl1
 ags="sbl::a2c,test::agents.SimpleAgent,test::agents.SimpleAgent,test::agents.SimpleAgent"
-
 pp="--preproc_obsitems=ALL --preproc_center_viewsize=4 --preproc_center=1 --preproc_layersep=1"
-
-conf="--num_rigid=16 --num_wood=16 --num_items=0 --num_bonus_powerups=10 --num_bonus_bombs=0 --num_bomb_drops=0.0 --start_ammo=1 --delta_ammo=1 "
+conf="--num_rigid=16 --num_wood=16 --num_items=6 --num_bonus_powerups=6 --num_bonus_bombs=0 --num_bomb_drops=0.0 --start_ammo=1 --delta_ammo=1 "
 strt="--agent_layout=random --agent_breath=False --agent_passage=False "
 
 #conf="--num_rigid=12 --num_wood=12 --num_items=0 --num_bonus_powerups=10 --num_bonus_bombs=0 --num_bomb_drops=0.0 --start_ammo=10 --delta_ammo=1 "
 # strt="--agent_layout=random --agent_breath=False --agent_passage=False  "
-
-
-
 #lp=" --nep_per_loop=3 --loops=5 "
 #python train_tf_adaptive.py  --lr=0.01 --rewards=$rew  $lp  --env=PommeFFACompetitionPO-v0  --agent_label=$ag  --agents=$ags  $strt $pp  $conf $@ 
 
 while [ 1 ] ; do 
-lp=" --nep_per_loop=10000 --loops=1000 "
-python train_tf_adaptive.py  --lr=0.0005 --rewards=$rew  $lp  --env=PommeFFACompetitionPO-v0  --agent_label=$ag  --agents=$ags  $strt $pp  $conf $@ 
+
+# TODO: test short loop to debug agent save/load
+
+lp=" --nep_per_loop=10000 --loops=10000 "
+python train_tf_adaptive.py  --lr=0.0007 --rewards=$rew  $lp  --env=PommeFFACompetitionPO-v0  --agent_label=$ag  --agents=$ags  $strt $pp  $conf $@ 
 sleep 1
 done
 

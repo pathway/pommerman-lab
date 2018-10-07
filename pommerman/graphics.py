@@ -280,7 +280,10 @@ class PommeViewer(Viewer):
         text = []
         board_top = self.board_top(y_offset=8)
 
-        qs = list(self._info_dict['_q_values_cache'])
+        if '_q_values_cache' in self._info_dict:
+            qs = list(self._info_dict['_q_values_cache'])
+        else:
+            qs = None
 
         x_c=self._width + 300
         y_c=board_top-300
@@ -314,12 +317,13 @@ class PommeViewer(Viewer):
         DV=40
         DH=100
         #info_text += str(val)+ '      '
-        add_label('S',qs[0], 0, 0)
-        add_label('U',qs[1], 0, DV)
-        add_label('D',qs[2], 0,-1*DV)
-        add_label('L',qs[3],-1*DH,0)
-        add_label('R',qs[4], 1*DH,0)
-        add_label('B',qs[5],-3*DH,0)
+        if qs:
+            add_label('S',qs[0], 0, 0)
+            add_label('U',qs[1], 0, DV)
+            add_label('D',qs[2], 0,-1*DV)
+            add_label('L',qs[3],-1*DH,0)
+            add_label('R',qs[4], 1*DH,0)
+            add_label('B',qs[5],-3*DH,0)
 
 
     def render_main_board(self):

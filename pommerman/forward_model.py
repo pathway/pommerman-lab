@@ -33,7 +33,7 @@ class ForwardModel(object):
         self._track_agent_actions_extra= []
 
         dic = {}
-        extra_dic={'kick':0,'kill':0,'die':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
+        extra_dic={'kick':0,'kill':0,'die':0,'enemy_deaths':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
         for a in range(0, NUM_AGENTS):
             self._track_agent_actions_extra.append(extra_dic.copy())
 
@@ -587,6 +587,11 @@ class ForwardModel(object):
                 # mark death
                 self._track_agent_actions_extra[agent.agent_id]['die'] += 1
 
+                for aa in alive_agents:
+                    if aa.agent_id != agent.agent_id:
+                        self._track_agent_actions_extra[aa.agent_id]['enemy_deaths'] += 1 # TODO: distinguish
+
+
                 killer_agent_id = None
                 for flame in curr_flames:
                     if flame.position == agent.position:
@@ -774,8 +779,15 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
               }
 
         reward_systems['murder'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.000,
+            'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.5,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
+            'R_FACTOR_INVALID':0.00,
+            'R_FACTOR_ATTEMPTS':[0.00, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 1.0,
+              }
+        reward_systems['murder-shaped'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.5,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
+            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.5,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
             'R_FACTOR_INVALID':-0.002,
             'R_FACTOR_ATTEMPTS':[-0.001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
             'R_FACTOR_GAMESCORE' : 1.0,
@@ -817,7 +829,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             'R_FACTOR_GAMESCORE' : 10.0,
               }
         reward_systems['survival-time'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.01,
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
             'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
             'R_FACTOR_INVALID':0.00,
             'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],

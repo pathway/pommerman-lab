@@ -307,7 +307,10 @@ class Pomme(gym.Env):
                     agent_view_size=self._agent_view_size,
                     game_type=self._game_type)
 
-            info_dict = { '_q_values_cache': self._q_values_cache}
+            if getattr(self,'_q_values_cache',None):
+                info_dict = { '_q_values_cache': self._q_values_cache}
+            else:
+                info_dict = {}
             self._viewer.set_info_dict(info_dict)
 
             self._viewer.set_board(self._board)
@@ -323,7 +326,10 @@ class Pomme(gym.Env):
                 if agent.has_user_input():
                     self._viewer.window.push_handlers(agent)
         else:
-            info_dict = { '_q_values_cache': self._q_values_cache}
+            if getattr(self,'_q_values_cache',None):
+                info_dict = { '_q_values_cache': self._q_values_cache}
+            else:
+                info_dict = {}
             self._viewer.set_info_dict(info_dict)
 
             self._viewer.set_board(self._board)

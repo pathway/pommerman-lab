@@ -14,8 +14,8 @@ import tensorforce
 import gym
 import stable_baselines
 from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv
-from stable_baselines import A2C
-from stable_baselines.common.policies import ActorCriticPolicy, FeedForwardPolicy2
+from stable_baselines import A2C, PPO2
+from stable_baselines.common.policies import ActorCriticPolicy, FeedForwardPolicy3
 import tensorflow as tf
 import time
 from stable_baselines.bench import Monitor
@@ -206,18 +206,25 @@ class StableBaselinesBridgedAgent_Pomm(object):
         #    3) Prediction should itself feed into agent network
         pass
 
-    def pom_save_model(self, folder):
-        self.sbl_agent.save(folder)
+    def pom_save_model(self, folder=None):
+        if folder is None: folder = self.folder
+        self.inner_agent.save(folder)
+        print('Agent: Saved (apparently memory is automatically saved too) to '+folder)
 
-        print('Agent: Saved (apparently memory is automatically saved too)')
-
-    def pom_load_model(self, folder):
+    def pom_load_model(self, folder=None):
+        if folder is None: folder = self.folder
         try:
-            self.sbl_agent.load(folder) # add more attribs?  env=env, tensorboard_log="./999_a2c_cartpole_tensorboard/", learning_rate=LR)
-            print('Agent: Loaded')
+            #self.load(folder, policy_net = policy_net, env=self.env, tensorboard_log = self.log_dir, tb_log_continue=True, learning_rate=self.lr )
+            #ex = self.get_extras()
+            self.inner_agent = PPO2.load(folder, env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
+                # cant set learning rate here.  lr can be a constant or a callable.  doesnt work if its constant,
+                # constant LRs can only be setup during constructor and not on load()
+            #self.set_extras(ex['policy_net'], ex['env'], ex['log_dir'], ex['folder'], ex['lr'] )
+            print('Agent: Loaded from '+folder)
 
-        except:
-            print('Agent: Load failed')
+        except Exception as e:
+            print(e)
+            print('Agent: Load failed from '+folder)
             return
 
     #Dopamine runner does not use these
@@ -237,8 +244,12 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             episode_finished=None, summary_report=None, summary_interval=None, timesteps=None, episodes=None
             ):
 
-        self.agent.learn(total_timesteps=max_episode_timesteps*episodes)
+        self.agent.inner_agent.learn(total_timesteps=max_episode_timesteps*episodes, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
+        self.agent.pom_save_model()
+        self.agent.pom_load_model()
         return
+
+
         """
         Args:
             timesteps (int): Deprecated; see num_timesteps.
@@ -366,72 +377,11 @@ from keras import backend as K
 import math
 
 class Pom_BridgedAgent_StableBaselines_A2C( stable_baselines.A2C, StableBaselinesBridgedAgent_Pomm):
+    pass
 
-    def _network_template(self, state, num_quantiles):
-        r"""Builds an Implicit Quantile ConvNet.
 
-		Takes state and quantile as inputs and outputs state-action quantile values.
-
-		Args:
-		  state: A `tf.placeholder` for the RL state.
-		  num_quantiles: int, number of quantile inputs.
-
-		Returns:
-		  _network_type object containing quantile value outputs of the network.
-		"""
-
-        weights_initializer = slim.variance_scaling_initializer(
-            factor=1.0 / np.sqrt(3.0), mode='FAN_IN', uniform=True)
-
-        state_net = tf.cast(state, tf.float32)
-        state_net = slim.flatten(state_net)
-        # net = slim.fully_connected(net, 32)
-        state_net = slim.fully_connected(state_net, 64)
-        state_net = slim.fully_connected(state_net, 64)
-
-        '''
-        state_net = tf.div(state_net, 255.)
-        state_net = slim.conv2d(
-            state_net, 32, [8, 8], stride=4,
-            weights_initializer=weights_initializer)
-        state_net = slim.conv2d(
-            state_net, 64, [4, 4], stride=2,
-            weights_initializer=weights_initializer)
-        state_net = slim.conv2d(
-            state_net, 64, [3, 3], stride=1,
-            weights_initializer=weights_initializer)
-        state_net = slim.flatten(state_net)
-        '''
-
-        state_net_size = state_net.get_shape().as_list()[-1]
-        state_net_tiled = tf.tile(state_net, [num_quantiles, 1])
-
-        batch_size = state_net.get_shape().as_list()[0]
-        quantiles_shape = [num_quantiles * batch_size, 1]
-        quantiles = tf.random_uniform(
-            quantiles_shape, minval=0, maxval=1, dtype=tf.float32)
-
-        quantile_net = tf.tile(quantiles, [1, self.quantile_embedding_dim])
-        pi = tf.constant(math.pi)
-        quantile_net = tf.cast(tf.range(
-            1, self.quantile_embedding_dim + 1, 1), tf.float32) * pi * quantile_net
-        quantile_net = tf.cos(quantile_net)
-        quantile_net = slim.fully_connected(quantile_net, state_net_size,
-                                            weights_initializer=weights_initializer)
-        # Hadamard product.
-        net = tf.multiply(state_net_tiled, quantile_net)
-
-        net = slim.fully_connected(
-            net, 512, weights_initializer=weights_initializer)
-        quantile_values = slim.fully_connected(
-            net,
-            self.num_actions,
-            activation_fn=None,
-            weights_initializer=weights_initializer)
-
-        return self._get_network_type()(quantile_values=quantile_values,
-                                        quantiles=quantiles)
-
+class Pom_BridgedAgent_StableBaselines_PPO( StableBaselinesBridgedAgent_Pomm):
+    inner_agent = None
 
 
 
@@ -443,7 +393,7 @@ class StableBaselinesAgentFactory(BaseAgent):
     sbl_agent = None
     algorithm = None
 
-    def __init__(self, character=characters.Bomber,algorithm='a2c'):
+    def __init__(self, character=characters.Bomber,algorithm='ppo'):
         super(StableBaselinesAgentFactory, self).__init__(character)
         self.algorithm = algorithm
 
@@ -485,35 +435,25 @@ class StableBaselinesAgentFactory(BaseAgent):
         log_dir = "./999_a2c_cartpole_tensorboard"
 
         if self.algorithm == "a2c":
-            optimizer = tf.train.AdamOptimizer(learning_rate=lr)
+            policy_net = FeedForwardPolicy3
+            self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1,
+                          tensorboard_log=log_dir, learning_rate=lr)
 
-            policy_net = FeedForwardPolicy2
-            LR = 0.00001
+        if self.algorithm == "ppo":
+            policy_net = FeedForwardPolicy3
+            self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
+            self.sbl_agent.inner_agent = PPO2(policy_net, env, verbose=1,tensorboard_log=log_dir, learning_rate=lr)
 
-            self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1, tensorboard_log=log_dir, learning_rate=LR)
-            '''
-                (self._sess, num_actions=env.action_space.n,
-                min_replay_history = 32,    # minimize to batch size allows learning right away. good for bombdodger, unclear if good for more complex envs
-                target_update_period=100,   # 100: great. 1000: works  10: blazing fast learn (at least at beg), 10k: slower?
-                epsilon_train=0.05,  # was 0.01.  But 0.5 and 0.00001 both work to some extent ((?)
-                epsilon_eval=0.001,
-                epsilon_decay_period=3000,  # too high doesnt help.
-                optimizer=optimizer,
-                update_period=2,    # 4: default.  1:  . 50: bad learning.  Interact with learning rate?
-                update_horizon=4, # n-step
-                #OBSERVATION_SHAPE=input_shape,STACK_SIZE=1,
-                vmax = 2.0
-            )
-            '''
+        folder = './stable_agent.pkl'
 
-
-
-        ##self._sess.run(tf.global_variables_initializer())
-
-        # not used
-        self.sbl_agent.lr=LR
-        # print('Memory (full, total):',self.sbl_agent._replay.memory.get_stats())
+        self.sbl_agent.folder = folder
+        self.sbl_agent.env = env
+        self.sbl_agent.lr = lr
+        self.sbl_agent.log_dir = log_dir
+        #self.sbl_agent.set_extras(policy_net, env, log_dir, folder,lr )
+        #extra_dict = self.get_extras()
 
         return self.sbl_agent
+
 
 
