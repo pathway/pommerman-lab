@@ -397,9 +397,18 @@ class StableBaselinesAgentFactory(BaseAgent):
         super(StableBaselinesAgentFactory, self).__init__(character)
         self.algorithm = algorithm
 
-    def act(self, obs, action_space):
-        """This agent has its own way of inducing actions. See train_with_tensorforce."""
-        return self.sbl_agent.act(obs)
+
+    def featurize(self,states):
+        ot = ObsTransformer()
+        self._states = ot.obs_preproc_strategy(states,'board_3d')
+        return self._states
+
+
+    def act(self, states, deterministic=False, action_space=None):
+        obs = self.featurize(states)
+        action, _states = self.sbl_agent.inner_agent.predict(obs)
+        return action
+
 
     def get_runner(self, env):
         runner = StableBaselinesRunner(agent=self.sbl_agent, environment=env)

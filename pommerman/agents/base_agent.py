@@ -29,6 +29,11 @@ class BaseAgent:
     def init_agent(self, id, game_type):
         self._character = self._character(id, game_type)
 
+    def initialize(self, env=None, lr=None):
+        self.env = env
+        self.lr = lr
+
+
     @staticmethod
     def has_user_input():
         return False

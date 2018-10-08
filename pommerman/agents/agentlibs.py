@@ -177,8 +177,12 @@ class ObsTransformer(object):
         layer['Agent' + str(constants.Item.Agent3.value)] = ll.astype(int)
 
         layer['ENEMY'] = np.zeros_like(board, dtype=np.int64)
+        #print(full_obs['enemies'])
         for e in full_obs['enemies']:
-            layer['ENEMY'] += layer['Agent' + str(e.value)]
+            # ignore dummy agent
+            if e.value!=9: layer['ENEMY'] += layer['Agent' + str(e.value)]
+
+        #print(layer['ENEMY'])
 
         # assuming agent in middle
         sidelen = board.shape[0]

@@ -57,23 +57,30 @@ def main():
     agent_env_vars = args.agent_env_vars
     game_state_file = args.game_state_file
 
+
+
     # TODO: After https://github.com/MultiAgentLearning/playground/pull/40
     #       this is still missing the docker_env_dict parsing for the agents.
+
+    # Agent constructors are called in here
     agents = [
         helpers.make_agent_from_string(agent_string, agent_id+1000)
         for agent_id, agent_string in enumerate(args.agents.split(","))
     ]
 
-    if args.shuffle_agents:
-        random.shuffle(agents)
 
-    # this does not work: constants.NUM_WOOD = 0
-    # because this constant has already been copied into gym registry kwargs in above __init__ calls
+    # --- BUILD ENV
 
-    for a in agents:
-        a._character.start_ammo = int(args.start_ammo)
-        a._character.delta_ammo = int(args.delta_ammo)
-        #print(a)
+
+
+    agent_label = args.agent_label
+    if agent_label:
+        #ss+='_'+agent_label
+        ss=agent_label
+    else:
+        ss = 'agent-saved-test'
+    ss='./stable_agent.pkl'
+
 
     # override env settings
     spec = gym.spec(env_label)
@@ -88,17 +95,65 @@ def main():
     env._num_bomb_drops = float(args.num_bomb_drops)
     env.model._reward_system = args.rewards
 
-    training_agent_factory = None
 
+
+    global global_env
+    global_env = env
+    training_agent_factory = None
     found_training_agent=False
     for agent in agents:
-        if agent.learner:   # assume only 1 agent has learner=True
+
+        if agent.learner and not found_training_agent:   # assume only 1 agent has learner=True
             training_agent_factory = agent
             env.set_training_agent(agent.agent_id)
-            found_training_agent=True
-            break
+            training_agent=agent
+            found_training_agent=True # only do this once
 
     if not found_training_agent: print("ERROR: LEARNING AGENT NOT FOUND"); sys.exit(1)
+
+
+
+
+    env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
+    log_dir = ss
+    env = Monitor(env, log_dir, allow_early_resets=True)
+    if not args.render:
+        NUM_PROCS = 50
+        env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
+    else:
+        env = DummyVecEnv([lambda: env]) # single-proc if we are rendering
+
+
+    # args.lr = pow(10.0, random.randint(-6, -4))
+    # some agents need to be initialized this way (generally, learning agents)
+    global global_lr
+    global_lr = float(args.lr)
+    lr = global_lr
+    print('Learning rate',lr)
+
+
+    # now initialize all agents
+    for a in agents:
+        a.initialize(env,lr)
+        if a.learner:   # assume only 1 agent has learner=True
+            a.sbl_agent.pom_load_model(ss)
+
+
+
+
+
+
+
+    if args.shuffle_agents:
+        random.shuffle(agents)
+
+    # this does not work: constants.NUM_WOOD = 0
+    # because this constant has already been copied into gym registry kwargs in above __init__ calls
+
+    for a in agents:
+        a._character.start_ammo = int(args.start_ammo)
+        a._character.delta_ammo = int(args.delta_ammo)
+        #print(a)
 
     if args.record_pngs_dir:
         assert not os.path.isdir(args.record_pngs_dir)
@@ -107,49 +162,15 @@ def main():
         assert not os.path.isdir(args.record_json_dir)
         os.makedirs(args.record_json_dir)
 
-    # args.lr = pow(10.0, random.randint(-6, -4))
-    lr = float(args.lr)
-
-    # some agents need to be initialized this way (generally, learning agents)
-    print('Learning rate',lr)
-
-
-    agent_label = args.agent_label
-    if agent_label:
-        #ss+='_'+agent_label
-        ss=agent_label
-    else:
-        ss = 'agent-saved-test'
-
-
 
     atexit.register(functools.partial(clean_up_agents, agents))
-
-    env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
-    log_dir = ss
-    env = Monitor(env, log_dir, allow_early_resets=True)
-
-
-    if not args.render:
-        NUM_PROCS = 70
-        env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
-    else:
-        env = DummyVecEnv([lambda: env])
-
-    training_agent = training_agent_factory.initialize(env,lr)
-
-        # can be used by single agent (though not efficiently)
 
     agent_runner = training_agent_factory.get_runner(env)
 
     maxlen_perf_q = 3
     perf_q = collections.deque()
 
-    constants.AGENT_COMPOSITE_RATIO = float(args.composite_agent_ratio)
 
-    # try to load
-    ss='./stable_agent.pkl'
-    training_agent.pom_load_model(ss)
 
     # continue stats where we left off
     #rdf, loop, n_eps = load_history_stats(ss)
