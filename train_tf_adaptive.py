@@ -79,7 +79,7 @@ def main():
         ss=agent_label
     else:
         ss = 'agent-saved-test'
-    ss='./stable_agent.pkl'
+    ss=agent_label+'.pkl'
 
 
     # override env settings
@@ -113,12 +113,13 @@ def main():
 
 
 
-
     env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
     log_dir = ss
     env = Monitor(env, log_dir, allow_early_resets=True)
     if not args.render:
-        NUM_PROCS = 50
+        NUM_PROCS = 1
+        # this means cloudpickling the env and sending that to workers.
+        # note agents are not properly constructed yet.
         env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
     else:
         env = DummyVecEnv([lambda: env]) # single-proc if we are rendering
@@ -136,11 +137,8 @@ def main():
     for a in agents:
         a.initialize(env,lr)
         if a.learner:   # assume only 1 agent has learner=True
-            a.sbl_agent.pom_load_model(ss)
-
-
-
-
+            a.sbl_agent.folder = ss
+            a.sbl_agent.pom_load_model()
 
 
 
@@ -280,7 +278,7 @@ def main():
         ##TODO: repair this?
 
     #save_agent(agent,ss)
-    training_agent.pom_save_model(ss)
+    training_agent.pom_save_model()
 
     try:
         agent_runner.close()

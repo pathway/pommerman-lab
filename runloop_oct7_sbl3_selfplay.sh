@@ -6,8 +6,8 @@ rew=murder-shaped
 #rew=survival-time
 #rew=pu-eater-anxious
 
-ag=runloop_oct7_sbl1
-ags="sbl::ppo,sbl::ppo,sbl::ppo,player::arrows"
+ag=runloop_oct8_sbl_murder_self
+ags="sbl::ppo,sbl::ppo,sbl::ppo,sbl::ppo"
 pp="--preproc_obsitems=ALL --preproc_center_viewsize=4 --preproc_center=1 --preproc_layersep=1"
 conf="--num_rigid=16 --num_wood=16 --num_items=6 --num_bonus_powerups=6 --num_bonus_bombs=0 --num_bomb_drops=0.0 --start_ammo=1 --delta_ammo=1 "
 strt="--agent_layout=random --agent_breath=False --agent_passage=False "

@@ -780,8 +780,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         reward_systems['murder'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.000,
-            'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.5,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':0.00,
+            'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.333,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.05 },
+            'R_FACTOR_INVALID':-0.002,
             'R_FACTOR_ATTEMPTS':[0.00, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 1.0,
               }

@@ -207,31 +207,22 @@ class StableBaselinesBridgedAgent_Pomm(object):
         pass
 
     def pom_save_model(self, folder=None):
-        if folder is None: folder = self.folder
-        self.inner_agent.save(folder)
-        print('Agent: Saved (apparently memory is automatically saved too) to '+folder)
+        if folder: self.folder = folder
+        self.inner_agent.save(self.folder)
+        print('Agent: Saved (apparently memory is automatically saved too) to '+self.folder)
 
     def pom_load_model(self, folder=None):
-        if folder is None: folder = self.folder
+        if folder: self.folder = folder
         try:
-            #self.load(folder, policy_net = policy_net, env=self.env, tensorboard_log = self.log_dir, tb_log_continue=True, learning_rate=self.lr )
-            #ex = self.get_extras()
-            self.inner_agent = PPO2.load(folder, env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
+            self.inner_agent = PPO2.load(self.folder, env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
                 # cant set learning rate here.  lr can be a constant or a callable.  doesnt work if its constant,
                 # constant LRs can only be setup during constructor and not on load()
-            #self.set_extras(ex['policy_net'], ex['env'], ex['log_dir'], ex['folder'], ex['lr'] )
-            print('Agent: Loaded from '+folder)
+            print('Agent: Loaded from '+self.folder)
 
         except Exception as e:
             print(e)
-            print('Agent: Load failed from '+folder)
+            print('Agent: Load failed from '+self.folder)
             return
-
-    #Dopamine runner does not use these
-    def observe(self, terminal, reward):
-        pass
-    def should_stop(self):
-        return False
 
 
 
@@ -453,14 +444,9 @@ class StableBaselinesAgentFactory(BaseAgent):
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
             self.sbl_agent.inner_agent = PPO2(policy_net, env, verbose=1,tensorboard_log=log_dir, learning_rate=lr)
 
-        folder = './stable_agent.pkl'
-
-        self.sbl_agent.folder = folder
         self.sbl_agent.env = env
         self.sbl_agent.lr = lr
         self.sbl_agent.log_dir = log_dir
-        #self.sbl_agent.set_extras(policy_net, env, log_dir, folder,lr )
-        #extra_dict = self.get_extras()
 
         return self.sbl_agent
 
