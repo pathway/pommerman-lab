@@ -229,14 +229,34 @@ class ObsTransformer(object):
         # powerup
         ll = board == constants.Item.Kick.value
         layer['Kick'] = ll.astype(int)
-
         ll = board == constants.Item.ExtraBomb.value
         layer['ExtraBomb'] = ll.astype(int)
-
         ll = board == constants.Item.IncrRange.value
         layer['IncrRange'] = ll.astype(int)
+        layer['NONKICK_POWER'] = layer['ExtraBomb'] + layer['IncrRange']
 
-        layer['POWER'] = layer['Kick'] + layer['ExtraBomb'] + layer['IncrRange']
+
+        layer['AUX'] = np.zeros_like(board, dtype=np.int64)
+        layer['AUX'][0][0] = full_obs['ammo']
+        layer['AUX'][1][0] = full_obs['can_kick']
+        layer['AUX'][2][0] = full_obs['blast_strength']
+        layer['AUX'][3][0] = full_obs['position'][0]
+        layer['AUX'][4][0] = full_obs['position'][1]
+
+        # alive?
+
+        # Position: (1,2)
+        #
+        # POWERS --
+        # Ammo: int
+        # Can Kick: flag
+        # Blast strength: int (this agent)
+        #
+        # AGENTS ---
+        # Enemies: list of ids
+        # Teammate: id of teammate
+        # Alive: list of ids
+
 
         return layer
 
@@ -269,7 +289,10 @@ class ObsTransformer(object):
         #print(layer)
 
         # plus NAV
-        finals = ['SELF','Wood', 'ENEMY', 'POWER', 'ALLY', 'Fog', 'Flames', 'Bomb','bomb_blast_strength','bomb_life' ]
+        finals = ['SELF',  'ENEMY', 'ALLY',
+                  'Wood', 'Rigid', 'Kick', 'NONKICK_POWER',
+                  'Fog', 'Flames', 'Bomb',
+                  'bomb_blast_strength','bomb_life', 'AUX' ]
 
         # start with first layer...
         res =np.expand_dims(layer['SOLID'],axis=0)

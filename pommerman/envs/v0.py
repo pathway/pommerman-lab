@@ -263,8 +263,9 @@ class Pomme(gym.Env):
         obs = self.get_observations()
         reward = self._get_rewards()
         info = self._get_info(done, reward)
-        if done and False:
-            print("REWARD:",reward,self._step_count)
+        if done:
+            #print("REWARD:",reward,self._step_count)
+            pass
 
         if done:
             # Callback to let the agents know that the game has ended.

@@ -31,10 +31,15 @@ def get_args():
 	parser.add_argument("--game",
 	                    default="pommerman",
 	                    help="Game to choose.")
+	parser.add_argument("--procs", default="50", help="Threads")
+	parser.add_argument("--eval_games", default="100", help="Threads")
 	parser.add_argument("--env",
 	                    default="PommeFFACompetition-v0",
 	                    help="Configuration to execute. See env_ids in "
 	                         "configs.py for options.")
+	parser.add_argument("--mode",
+	                    default="EVAL",
+	                    help="EVAL or TRAIN")
 	parser.add_argument("--agent_label",
 	                    default="learner-agent-01",
 	                    help="Human label for storing/loading this agent.")
@@ -203,17 +208,17 @@ class TransformedEnv(WrappedEnv):
 
 
     def step(self,action):  # single-agent step
-        agent_state, terminal, agent_reward = self.execute(action)
+        agent_state, terminal, agent_reward, info = self.execute(action)
 
         state = ObsTransformer.featurize_partial(agent_state)
         state = state['allboards']
 
-        return state, agent_reward, terminal,  {}
+        return state, agent_reward, terminal,  info
 
     def _step(self,all_actions): # inner step with ALL actions, obs, rewards
         txactions= self._transform_actions(all_actions)
-        state, reward, terminal, _ = self.gym.step(txactions)
-        return state, reward, terminal, _
+        state, reward, terminal, info = self.gym.step(txactions)
+        return state, reward, terminal, info
 
     # used by tensorforce. here, actions are training_agent actions.
     # actions from non-learners come from self.gym.act
@@ -235,11 +240,15 @@ class TransformedEnv(WrappedEnv):
         all_actions.insert(self.gym.training_agent, actions)
 
         # wrap gym env step
-        state, reward, terminal, _ = self._step(all_actions)
+        state, reward, terminal, info = self._step(all_actions)
 
         # this assumes only 1 agent is learning at a time
         #agent_state = self.gym.featurize(state[self.gym.training_agent])
         agent_state = state[self.gym.training_agent]
+
+        #state = ObsTransformer.featurize_partial(agent_state)
+        #state = state['allboards']
+
 
         # transform entire reward vector
         txreward = self._transform_rewards(reward)
@@ -252,7 +261,7 @@ class TransformedEnv(WrappedEnv):
 
         agent_reward = txreward[self.gym.training_agent]
 
-        return agent_state, terminal, agent_reward
+        return agent_state, terminal, agent_reward, info
 
 
 

@@ -5,7 +5,7 @@ import random
 from . import constants
 from . import utility
 
-DEFAULT_CAN_KICK = True
+DEFAULT_CAN_KICK = True  # TODO: Make a setting
 
 class Bomber(object):
     """Container to keep the agent state."""

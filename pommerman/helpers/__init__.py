@@ -13,6 +13,10 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     
     agent_type, agent_control = agent_string.split("::")
 
+    agent_label = None
+    if "+" in agent_control: agent_control, agent_label, agent_icon = agent_control.split("+")
+
+
     assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines","dopamine","sbl"]
 
     agent_instance = None
@@ -52,6 +56,15 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.StableBaselinesAgentFactory()
     elif agent_type == "artful_dodger":
         agent_instance = agents.ArtfulDodgerAgent()
+
+    # all agents
+    agent_instance.config_string = agent_string
+
+    # labelled agents only
+    if agent_label:
+        agent_instance.agent_image = agent_icon
+        agent_instance.folder = agent_label
+        print(agent_instance.folder,agent_instance.agent_image)
 
     return agent_instance
 

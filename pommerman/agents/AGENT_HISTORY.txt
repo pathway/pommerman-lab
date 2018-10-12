@@ -1,0 +1,19 @@
+family: carebear
+
+A: carebear - reward-std (shaped) to 0.7-ish
+B: carebear 2 - std (started around std reward 0.5?)
+C: carebear 3 : selfplay vs 3xcb2,1 simpleagent
+
+C: stats before self-training (agent1 is carebear3)
+
+- getting rewards of -1 in log
+
+#	 W	 T	 L	 games	 22
+0 	 0 	 16 	 6 	 -6.00 -0.27  sbl::ppo+carebear3+agent-carebear3
+0  	  0.00 	 0.73 	 0.27
+1 	 0 	 17 	 5 	 -5.00 -0.23  sbl::ppo+carebear2+agent-carebear2
+1  	  0.00 	 0.77 	 0.23
+2 	 1 	 21 	 0 	 1.00 0.04    sbl::ppo+carebear2+agent-carebear2
+2  	  0.04 	 0.95 	 0.00
+3 	 0 	 2 	 20 	 -20.00 -0.91 test::agents.SimpleAgent
+3  	  0.00 	 0.09 	 0.91

@@ -17,7 +17,7 @@ class ForwardModel(object):
     _track_agent_actions_invalid=None       # actions that could not be exec'd because they were invalid
     _track_agent_actions_extra=None         # kicks, dies, kills, etc
     _reward_system = 'std'
-
+    _end_if_training_agent_dies = True      # TODO: better in train mode
     r_cum={}
 
     def __init__(self):
@@ -33,7 +33,7 @@ class ForwardModel(object):
         self._track_agent_actions_extra= []
 
         dic = {}
-        extra_dic={'kick':0,'kill':0,'die':0,'enemy_deaths':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
+        extra_dic={'kick':0,'kill':0,'die':0,'enemy_deaths':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0, 'get_kick':0,}
         for a in range(0, NUM_AGENTS):
             self._track_agent_actions_extra.append(extra_dic.copy())
 
@@ -489,6 +489,10 @@ class ForwardModel(object):
             if desired_agent_positions[num_agent] != agent.position:
                 agent.move(actions[agent.agent_id])
                 if utility.position_is_powerup(curr_board, agent.position):
+                    if constants.Item(curr_board[agent.position]) == constants.Item.Kick:
+                        if not agent.can_kick:
+                            self._track_agent_actions_extra[agent.agent_id]['get_kick'] += 1
+
                     agent.pick_up(
                         constants.Item(curr_board[agent.position]),
                         max_blast_strength=max_blast_strength)
@@ -693,8 +697,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         return observations
 
-    @staticmethod
-    def get_done(agents, step_count, max_steps, game_type, training_agent):
+    def get_done(self,agents, step_count, max_steps, game_type, training_agent):
         alive = [agent for agent in agents if agent.is_alive]
         alive_ids = sorted([agent.agent_id for agent in alive])
         t_verbose=False
@@ -702,7 +705,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             if t_verbose: print('TERM: max steps')
             return True
         elif game_type == constants.GameType.FFA:
-            if training_agent is not None and training_agent not in alive_ids:
+            if training_agent is not None and training_agent not in alive_ids  and self._end_if_training_agent_dies:
                 if t_verbose: print('TERM: training agent died')
                 return True
             return len(alive) <= 1
@@ -717,40 +720,48 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
     @staticmethod
     def get_info(done, rewards, game_type, agents):
+        alive = [agent for agent in agents if agent.is_alive]
+        alive_ids = [agent.agent_id for agent in agents if agent.is_alive]
+
         if game_type == constants.GameType.FFA:
-            alive = [agent for agent in agents if agent.is_alive]
             if done:
                 if len(alive) != 1:
                     # Either we have more than 1 alive (reached max steps) or
                     # we have 0 alive (last agents died at the same time).
                     return {
                         'result': constants.Result.Tie,
+                        'alive': alive_ids
                     }
                 else:
                     return {
                         'result': constants.Result.Win,
                         'winners': [num for num, reward in enumerate(rewards) \
-                                    if reward == 1]
+                                    if reward == 1],
+                        'alive': alive_ids
                     }
             else:
                 return {
                     'result': constants.Result.Incomplete,
+                    'alive': alive_ids
                 }
         elif done:
             # We are playing a team game.
             if rewards == [-1] * 4:
                 return {
                     'result': constants.Result.Tie,
+                    'alive': alive_ids
                 }
             else:
                 return {
                     'result': constants.Result.Win,
                     'winners': [num for num, reward in enumerate(rewards) \
                                 if reward == 1],
+                    'alive': alive_ids
                 }
         else:
             return {
                 'result': constants.Result.Incomplete,
+                'alive': alive
             }
 
     def get_rewards(self, agents, game_type, step_count, max_steps):
@@ -778,6 +789,14 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             'R_FACTOR_GAMESCORE' : 0.0,
               }
 
+        reward_systems['murder-std'] = \
+            { 'R_FACTOR_TICK_SURVIVAL' : 0.000,
+            'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.08333,'enemy_deaths':0.08333,'die':0.0,'jostle':0.0,'pu_all':0.01,'pu_kick':0.0,'pu_am':0.01,'pu_rng':0.01,'wood_burn':0.01, 'get_kick':0.05, },
+            'R_FACTOR_INVALID':0.0,
+            'R_FACTOR_ATTEMPTS':[0.00, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+            'R_FACTOR_GAMESCORE' : 0.4, # .5 by kills, .1 by woodburn and powerups
+              }
+
         reward_systems['murder'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.000,
             'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.333,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.05 },
@@ -785,6 +804,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             'R_FACTOR_ATTEMPTS':[0.00, 0.0, 0.0, 0.0, 0.0, 0.0, ],
             'R_FACTOR_GAMESCORE' : 1.0,
               }
+
         reward_systems['murder-shaped'] = \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
             'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.5,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },

@@ -36,11 +36,10 @@ AGENT_COLORS = [[231, 76, 60], [46, 139, 87], [65, 105, 225], [238, 130, 238]]
 # color for each of the items.
 ITEM_COLORS = [[240, 248, 255], [128, 128, 128], [210, 180, 140],
                [255, 153, 51], [241, 196, 15], [141, 137, 124]]
-ITEM_COLORS += [(153, 153, 255), (153, 204, 204), (97, 169, 169), (48, 117,
-                                                                   117)]
+ITEM_COLORS += [(153, 153, 255), (153, 204, 204), (97, 169, 169), (48, 117, 117)]
 # If using collapsing boards, the step at which the board starts to collapse.
 FIRST_COLLAPSE = 500
-MAX_STEPS = 800
+MAX_STEPS = 800  ### I CHANGED THIS
 RADIO_VOCAB_SIZE = 8
 RADIO_NUM_WORDS = 2
 
@@ -53,7 +52,9 @@ FILE_NAMES = [
     'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',]
 
 FILE_NAMES += [
-    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon','agent-sbl'
+    'agent-mouse','agent-simple','agent-stimpy','agent-player','agent-tf','agent-krl','agent-random','agent-dodger',
+    'agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon',
+    'agent-sbl','agent-carebear','agent-carebear2','agent-carebear3','agent-carebear10',
 ]
 
 IMAGES_DICT = {

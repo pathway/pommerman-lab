@@ -32,15 +32,26 @@ import collections
 from statistics import mean
 
 from stable_baselines.bench import Monitor
-from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv
+from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnvWrapper, VecEnv, DummyVecEnv
 
+import tensorflow as tf
+import tensorflow.contrib.eager as tfe
 
 client = docker.from_env()
 
 from pommerman.cli.cliutil import *
 
 
+import hashlib
+def file_hash(fn):
+    return hashlib.md5(open(fn,'rb').read()).hexdigest()
+
+
+
+
 def main():
+    #tf.enable_eager_execution()
+
     args = get_args()
 
     env_label = args.env
@@ -112,19 +123,6 @@ def main():
     if not found_training_agent: print("ERROR: LEARNING AGENT NOT FOUND"); sys.exit(1)
 
 
-
-    env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
-    log_dir = ss
-    env = Monitor(env, log_dir, allow_early_resets=True)
-    if not args.render:
-        NUM_PROCS = 1
-        # this means cloudpickling the env and sending that to workers.
-        # note agents are not properly constructed yet.
-        env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
-    else:
-        env = DummyVecEnv([lambda: env]) # single-proc if we are rendering
-
-
     # args.lr = pow(10.0, random.randint(-6, -4))
     # some agents need to be initialized this way (generally, learning agents)
     global global_lr
@@ -132,13 +130,76 @@ def main():
     lr = global_lr
     print('Learning rate',lr)
 
+    if args.render:
+        NUM_PROCS = 1
+    else:
+        NUM_PROCS = int(args.procs)
+
 
     # now initialize all agents
+    # we want the vectorized env
+    #dummyenv = DummyVecEnv([lambda: env])
+    #dummyenv.num_envs = NUM_PROCS  # force this value so that agent knows correct number of procs for later
+
+    from baselines.common.vec_env.vec_frame_stack import VecFrameStack
+
+    env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
+
+    #env = DummyVecEnv([lambda: env])  # single-proc if we are rendering
+    #env = VecFrameStack(env,2)
+
+    log_dir = ss
+    base_env = Monitor(env, log_dir, allow_early_resets=True)
+    if not args.render and int(args.procs):
+        # SubprocVecEnv initialization includes cloudpickling the env and sending that to workers.
+        # Note agents are not properly constructed yet.
+        #env = DummyVecEnv([lambda: base_env ]) # single-proc if we are rendering
+        env = SubprocVecEnv()  # The algorithms require a vectorized environment to run
+        env.initialize([lambda: base_env ] * NUM_PROCS) # split out initialization just in case, doesnt help
+
+    else:
+        env = DummyVecEnv([lambda: base_env ]) # single-proc if we are rendering
+
+
+
+    env.action_space = base_env.action_space
+    env.observation_space = base_env.observation_space
+    env.num_envs = max(1,NUM_PROCS)
     for a in agents:
-        a.initialize(env,lr)
+        # tf.sess is started here once for each learning agent... as long as PPO2.__init___(_init_setup_model=True)
+        # even without that does not help.
+        a.initialize(env, lr)  # DUMMY ENV to be replaced...
+
+        if a.learner:  # assume only 1 agent has learner=True
+            if not a.folder:
+                a.set_file(ss)
+
+            # ANOTHER tf.sess is started here once for each learning agent... inside PPO2.load
+            a.sbl_agent.pom_load_model(a.folder)    # Load should be in top level agent class, not inner class
+
+
+
+    if not args.render:
+        # SubprocVecEnv initialization includes cloudpickling the env and sending that to workers.
+        pass
+
+    '''
+    for a in agents:
+        if a.learner:
+            a.sbl_agent.inner_agent.env = env
+            a.sbl_agent.inner_agent.num_envs = NUM_PROCS
+    '''
+
+        # fixup
+
+
+    '''
+    # now replace the REAL env... *sigh*
+    for a in agents:
         if a.learner:   # assume only 1 agent has learner=True
-            a.sbl_agent.folder = ss
-            a.sbl_agent.pom_load_model()
+            a.sbl_agent.inner_agent.n_envs = env.num_envs
+            a.sbl_agent.inner_agent.env = env
+    '''
 
 
 
@@ -163,11 +224,8 @@ def main():
 
     atexit.register(functools.partial(clean_up_agents, agents))
 
-    agent_runner = training_agent_factory.get_runner(env)
-
     maxlen_perf_q = 3
     perf_q = collections.deque()
-
 
 
     # continue stats where we left off
@@ -193,29 +251,28 @@ def main():
         rdf=pd.DataFrame(columns=['loop','eps', 'steps', 'avg_reward_det','avg_steps_det','secs_det',
             'avg_reward_nondet','avg_steps_nondet','secs_nondet',
             'lr','epsilon'])
-        n_eps=0
-        n_steps=0
-        loop=0
+
+    n_eps=0
+    n_steps=0
+    loop=0
 
     loops=int(args.loops)
     nep_per_loop=int(args.nep_per_loop)
 
-    for i in range(0,loops):
+    #mode = "TRAIN"
+
+
+    agent_runner = training_agent_factory.get_runner(env)
+
+    for i in [1]: # range(0,loops):
 
         # TODO: allow these to be turned on and off
 
-        # deterministic (exploitation) run
-        c1 = timeit.default_timer()
-        agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = True)
-        c2 = timeit.default_timer()
-        delta_seconds_det= c2-c1
-        avg_reward_det = np.mean(agent_runner.episode_rewards)
-        avg_steps_det= sum(agent_runner.episode_timesteps) / nep_per_loop
-        agent_runner.reset()
-
         # nondeterministic, exploration run
+
+
         c1 = timeit.default_timer()
-        agent_runner.run(episodes=nep_per_loop, max_episode_timesteps=200,deterministic = False)
+        agent_runner.run(mode=args.mode, episodes=nep_per_loop, eval_games=int(args.eval_games), max_episode_timesteps=200,deterministic = False)
         c2 = timeit.default_timer()
         delta_seconds_nondet = c2-c1
         avg_reward_nondet = np.mean(agent_runner.episode_rewards)
@@ -223,9 +280,12 @@ def main():
         avg_steps_nondet = n_steps_added / nep_per_loop
         agent_runner.reset()
 
-        n_eps += nep_per_loop
-        n_steps += n_steps_added
 
+        n_eps += nep_per_loop
+        #n_steps += n_steps_added
+
+
+        '''
         print("Rewards: ", avg_reward_nondet, agent_runner.episode_rewards)
         #print("Timesteps: ", agent_runner.episode_timesteps)
         #print("Times: ",agent_runner.episode_times)
@@ -247,38 +307,10 @@ def main():
 
                 'lr': 0.0, #training_agent.lr,
                 'epsilon': training_agent.epsilon_current }, ignore_index=True)
-
-        '''
-        perf_q.append(avg_reward_det)
-        if len(perf_q)>maxlen_perf_q:
-            perf_q.popleft()
-        ratio_ratio = 0.95
-        if len(perf_q)==maxlen_perf_q:
-            recent_avg_reward = mean(perf_q)
-            recent_min_avg_reward = min(perf_q)
-            print('lastfew_avg_reward: ', recent_avg_reward, 'recent_min_avg_reward :', recent_min_avg_reward )
-            if recent_avg_reward  >= 0.6 and recent_min_avg_reward>=0.4:
-                inv_ratio = 1.0 - constants.AGENT_COMPOSITE_RATIO
-                inv_ratio *= ratio_ratio
-                constants.AGENT_COMPOSITE_RATIO = (1.0 - inv_ratio)
-                print('COMPOSITE_AGENT: INC constants.AGENT_COMPOSITE_RATIO to ',constants.AGENT_COMPOSITE_RATIO)
-                perf_q.clear()
-            elif recent_avg_reward  < 0.4 or recent_min_avg_reward<0.2:
-                constants.AGENT_COMPOSITE_RATIO *= ratio_ratio
-                print('COMPOSITE_AGENT: DEC constants.AGENT_COMPOSITE_RATIO to ',
-                      constants.AGENT_COMPOSITE_RATIO)
-                perf_q.clear()
+        #print(rdf)
         '''
 
         loop+=1
-        print(rdf)
-
-        # update stats log
-        ##rdf.to_csv(csv_fn,index=False)
-        ##TODO: repair this?
-
-    #save_agent(agent,ss)
-    training_agent.pom_save_model()
 
     try:
         agent_runner.close()

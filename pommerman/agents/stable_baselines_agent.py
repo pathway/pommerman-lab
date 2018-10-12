@@ -1,5 +1,6 @@
 from . import BaseAgent
 from .agentlibs import *
+from .. import redislib
 from .. import characters
 from gym import spaces
 import numpy as np
@@ -28,13 +29,33 @@ import sys
 import tensorflow as tf
 slim = tf.contrib.slim
 
-
 from tensorforce.contrib.openai_gym import OpenAIGym
-
 from pprint import pprint as pp
 
+from pommerman.scoreboard import scoreboard
+
+
+REDIS = True
 
 #wrapped_env = TransformedEnv(env, visualize=args.render)  # using TransformedEnv, multi-agent env
+
+
+# want to store: tournament score updates
+# design:
+# -push to list; consume list
+# -who consumes and who pushes?
+#     - master consumes, slaves push
+#     - run whole prog as normal.
+#           - but WITHOUT all WRITING to tensorboard -- need subfolder per process
+#           - WITHOUT all saving agent file (corrupting)
+#           - ONLY doing rollouts, collecting stats
+#     - children write to redis queue; parent reads from redis queue
+#     -
+#     -
+#     -
+
+
+
 
 
 class SinglizeMultiObsEnv:
@@ -182,9 +203,6 @@ class StableBaselinesBridgedAgent_Pomm(object):
         self._states = ot.obs_preproc_strategy(states)
         return self._states
 
-    def act(self, states, deterministic):
-        self.featurize(states)
-        return self._select_action()
 
     def _store_transition(self, last_observation, action, reward, is_terminal):
         self._replay.add(last_observation, action, reward, is_terminal)
@@ -225,19 +243,100 @@ class StableBaselinesBridgedAgent_Pomm(object):
             return
 
 
+def rndstr(ff):
+    return "{0:.2f}".format(round(ff, 3))
 
 class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
     def close(self):
         pass
 
-    def run(self, num_timesteps=None, num_episodes=None, max_episode_timesteps=None, deterministic=False,
+    def run(self, mode, num_timesteps=None, num_episodes=None, eval_games=100, max_episode_timesteps=None, deterministic=False,
             episode_finished=None, summary_report=None, summary_interval=None, timesteps=None, episodes=None
             ):
 
-        self.agent.inner_agent.learn(total_timesteps=max_episode_timesteps*episodes, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
-        self.agent.pom_save_model()
-        self.agent.pom_load_model()
+        if mode == "TRAIN":
+
+            print(' === Train mode ===')
+
+            ep_rewmean = self.agent.inner_agent.learn(log_interval=100000,total_timesteps=max_episode_timesteps*episodes, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
+
+            #if ep_rewmean > 0.2:
+            #    print('GOOD: saving')
+            self.agent.pom_save_model()
+            #else:
+            #    print('POOR: reloading')
+            #    self.agent.pom_load_model()
+
+        if mode == "EVAL":
+
+            print(' === Eval mode ===')
+
+            rq = redislib.redpom_q()
+            #self.agent.env.envs[0].env.gym.model._end_if_training_agent_dies=False
+            obs = self.agent.env.reset()
+            step_r=[]
+            ep_r=[]
+            games=0.0
+
+            res = scoreboard.init()
+            total_res = scoreboard.init()
+
+            games = 0
+            while games <= eval_games:
+                #action, _states = self.agent.factory.act(obs,deterministic=deterministic)
+                action, _states = self.agent.inner_agent.predict(obs)
+                obs, rewards, dones, info = self.agent.env.step(action)
+                step_r.append(rewards[0])
+                if dones[0]:
+                    games +=1
+                    ep_r.append(sum(step_r) / float(len(step_r)) )
+                    i = info[0]
+
+                    alive_ids = i['alive']
+                    for my_id in [0,1,2,3]:
+                        if my_id in alive_ids and i['result']== constants.Result.Tie: k='tie'
+                        if my_id in alive_ids and i['result']== constants.Result.Win: k='win'
+                        if my_id not in alive_ids: k='lose'
+                        res[my_id][k] = 1
+                        ee = self.agent.env # vecenv
+                        ee = ee.envs[0] # monitor
+                        ee = ee.env.gym
+                        cs = ee._agents[my_id].config_string
+                        res[my_id]['config'] = cs
+                        total_res[my_id]['config'] = cs
+
+
+
+                    if REDIS:
+                        # send to redis q
+                        rq.enq('eval',res)
+
+                    total_res = scoreboard.add( total_res, res )
+                    print(total_res)
+                    res = scoreboard.init()
+
+                    print("")
+                    print('#\t W\t T\t L\t games\t',games)
+                    SCORE_WIN = 1.0
+                    SCORE_LOSE= -1.0
+                    SCORE_TIE = 0.0
+                    for idx,r in enumerate(total_res):
+                        score = r['win']*SCORE_WIN + r['tie'] * SCORE_TIE + r['lose'] * SCORE_LOSE
+
+                        if games: ratio = score/games
+                        else: ratio = 0.0
+                        print(idx,'\t',r['win'],'\t',r['tie'],'\t',r['lose'],'\t', rndstr(score), rndstr(ratio), '%20s' % r['config'])
+
+                        if games:
+                            print(idx, ' \t ',rndstr(r['win']/games),'\t',  rndstr(r['tie']/games),'\t', rndstr(r['lose']/games),  )
+
+        if False: # REDIS:
+            while True:
+                q = rq.deq('eval')
+                if not q: break
+                print(q)
+
         return
 
 
@@ -354,12 +453,8 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
         writer.close()
 
-
-
-
-
-
-
+    def __init__(self, agent, environment, repeat_actions=1, history=None):
+        super().__init__(agent, environment, repeat_actions, history)
 
 
 import time
@@ -376,10 +471,13 @@ class Pom_BridgedAgent_StableBaselines_PPO( StableBaselinesBridgedAgent_Pomm):
 
 
 
+import os
+
 
 class StableBaselinesAgentFactory(BaseAgent):
     agent_image = 'agent-sbl'
 
+    folder = None
     learner = True
     sbl_agent = None
     algorithm = None
@@ -388,6 +486,11 @@ class StableBaselinesAgentFactory(BaseAgent):
         super(StableBaselinesAgentFactory, self).__init__(character)
         self.algorithm = algorithm
 
+        print('StableBaselinesAgentFactory __init__', self, self.__repr__(),'PID:',os.getpid())
+
+    def set_file(self,filename):
+        self.folder=filename
+        self.sbl_agent.folder=filename
 
     def featurize(self,states):
         ot = ObsTransformer()
@@ -397,6 +500,10 @@ class StableBaselinesAgentFactory(BaseAgent):
 
     def act(self, states, deterministic=False, action_space=None):
         obs = self.featurize(states)
+        if 0:
+            print('ACT self:',self, self.__repr__() ,'PID:',os.getpid())
+            print('ACT self.sbl_agent:',self.sbl_agent, self.sbl_agent.__repr__() ,'PID:',os.getpid())
+            print('ACT self.sbl_agent.inner_agent:',self.sbl_agent.inner_agent, self.sbl_agent.inner_agent.__repr__() ,'PID:',os.getpid())
         action, _states = self.sbl_agent.inner_agent.predict(obs)
         return action
 
@@ -442,7 +549,10 @@ class StableBaselinesAgentFactory(BaseAgent):
         if self.algorithm == "ppo":
             policy_net = FeedForwardPolicy3
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
-            self.sbl_agent.inner_agent = PPO2(policy_net, env, verbose=1,tensorboard_log=log_dir, learning_rate=lr)
+            self.sbl_agent.inner_agent = PPO2(policy_net, env, verbose=1,tensorboard_log=log_dir, learning_rate=lr )
+            self.sbl_agent.factory = self
+            if 0:
+                print('self.sbl_agent.inner_agent PPO2 CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())
 
         self.sbl_agent.env = env
         self.sbl_agent.lr = lr

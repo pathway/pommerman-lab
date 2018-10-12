@@ -280,6 +280,9 @@ class SimpleAgent(BaseAgent):
             next_board = board.copy()
             next_board[my_position] = constants.Item.Bomb.value
 
+            SMARTFIX = False    # RC: Do we want simpleagent to have random response to being in trouble every direction?
+            if SMARTFIX:
+                pick_direction = []
             for direction, bomb_range in unsafe_directions.items():
                 next_position = utility.get_next_position(
                     my_position, direction)
@@ -292,7 +295,14 @@ class SimpleAgent(BaseAgent):
                                           enemies):
                     # We found a direction that works. The .items provided
                     # a small bit of randomness. So let's go with this one.
-                    return [direction]
+                    if SMARTFIX:
+                        pick_direction.append(direction)
+                    else:
+                        return [direction]
+
+            if SMARTFIX:
+                if len(pick_direction): return [random.choice(pick_direction)]
+
             if not safe:
                 safe = [constants.Action.Stop]
             return safe
