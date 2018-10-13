@@ -305,23 +305,28 @@ class ObsTransformer(object):
 
 
 
+    @staticmethod
+    def featurize_global_board(obs):
+        pass
+
     '''
-    if this fn returned dict with components, we could do more with it
     '''
     @staticmethod
-    def featurize_partial(obs):
+    def featurize_partial(obs,center=False):
         #print( obs["position"], obs["board"] )
         x=obs["position"][0]
         y=obs["position"][1]
+
+
         fullboard = obs["board"]
         board = fullboard
-
         allboards={}
         allboards['main']=board
         allboards['bomb_blast_strength']=obs["bomb_blast_strength"]
         allboards['bomb_life']=obs["bomb_life"]
 
-        # non-board-shaped inputs
+
+        # PLAYER-SPECIFIC non-board-shaped inputs
         position = utility.make_np_float(obs["position"])       # TODO: add crosshair layer for self
         ammo = utility.make_np_float([obs["ammo"]])
         blast_strength = utility.make_np_float([obs["blast_strength"]])
@@ -331,9 +336,10 @@ class ObsTransformer(object):
 
         # print(part_board)
         # this setting should not be hidden away like this -- pass as arg
-        centered_allboards = ObsTransformer.center_board(allboards,constants.BOARD_SIZE,
-            int(pomsettings.pomset.args.preproc_center_viewsize), x, y)
-        allboards = centered_allboards
+        if center:
+            centered_allboards = ObsTransformer.center_board(allboards,constants.BOARD_SIZE,
+                int(pomsettings.pomset.args.preproc_center_viewsize), x, y)
+            allboards = centered_allboards
 
         layers = ObsTransformer.get_named_layers_from_board(obs, allboards)
         allboards = ObsTransformer.layerize_board( layers )

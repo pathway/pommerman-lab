@@ -175,7 +175,7 @@ def make_board(size, num_rigid=0, num_wood=0):
         # Exclude breathing room on either side of the agents.
         breathing_room = pomsettings.pomset.args.agent_breath  == 'True'
 
-        if breathing_room==True:
+        if breathing_room:
             for i in range(2, 4):
                 coordinates.remove((1, i))
                 coordinates.remove((i, 1))

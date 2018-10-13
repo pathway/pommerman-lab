@@ -28,7 +28,7 @@ class Pomme(v0.Pomme):
     }
 
     def __init__(self, *args, **kwargs):
-        super(*args, **kwargs)
+        super().__init__(*args, **kwargs)
         first_collapse = kwargs.get('first_collapse')
         self.collapses = list(
             range(first_collapse, self._max_steps,

@@ -51,12 +51,21 @@ class StimpyAgent(BaseAgent):
         items, dist, prev = self._djikstra(
             board, my_position, bombs, enemies, depth=20)
 
+        board_bomb_life = obs['bomb_life']
+
+        for b in bombs:
+            if b['position']==my_position:
+                # im on a bomb
+                pass
+
         # Move if we are in an unsafe place.
-        unsafe_directions = self._directions_in_range_of_bomb(
-            board, my_position, bombs, dist)
+        unsafe_directions, unsafe_times = self._directions_in_range_of_bomb(
+            board, board_bomb_life, my_position, bombs, dist)
         if unsafe_directions:
             directions = self._find_safe_directions(
                 board, my_position, unsafe_directions, bombs, enemies)
+            if len(directions)==0: # there is no safe direction
+                pass
             return random.choice(directions).value
 
         # Lay pomme if we are adjacent to an enemy.
@@ -65,14 +74,14 @@ class StimpyAgent(BaseAgent):
             return constants.Action.Bomb.value
 
         # Move towards an enemy if there is one in exactly three reachable spaces.
-        direction = self._near_enemy(my_position, items, dist, prev, enemies, 3)
+        direction = self._near_enemy(my_position, items, dist, prev, enemies, 8)
         if direction is not None and (self._prev_direction != direction or
                                       random.random() < .5):
             self._prev_direction = direction
             return direction.value
 
         # Move towards a good item if there is one within two reachable spaces.
-        direction = self._near_good_powerup(my_position, items, dist, prev, 2)
+        direction = self._near_good_powerup(my_position, items, dist, prev, 4)
         if direction is not None:
             return direction.value
 
@@ -190,8 +199,9 @@ class StimpyAgent(BaseAgent):
 
         return items, dist, prev
 
-    def _directions_in_range_of_bomb(self, board, my_position, bombs, dist):
-        ret = defaultdict(int)
+    def _directions_in_range_of_bomb(self, board, board_bomb_life, my_position, bombs, dist):
+        ret_strengths = defaultdict(lambda: 0)
+        ret_times = defaultdict(lambda: 99)
 
         x, y = my_position
         for bomb in bombs:
@@ -201,7 +211,7 @@ class StimpyAgent(BaseAgent):
                 continue
 
             bomb_range = bomb['blast_strength']
-            if distance > bomb_range:
+            if distance > bomb_range + 1:
                 continue
 
             if my_position == position:
@@ -212,26 +222,36 @@ class StimpyAgent(BaseAgent):
                         constants.Action.Up,
                         constants.Action.Down,
                 ]:
-                    ret[direction] = max(ret[direction], bomb['blast_strength'])
+                    ret_strengths[direction] = max(ret_strengths[direction], bomb['blast_strength'])
+                    ret_times[direction] = min(ret_times[direction],
+                                                         board_bomb_life[position[0]][position[1]] )
             elif x == position[0]:
                 if y < position[1]:
                     # Bomb is right.
-                    ret[constants.Action.Right] = max(
-                        ret[constants.Action.Right], bomb['blast_strength'])
+                    ret_strengths[constants.Action.Right] = max(
+                        ret_strengths[constants.Action.Right], bomb['blast_strength'])
+                    ret_times[constants.Action.Right] = min(ret_times[constants.Action.Right],
+                                                         board_bomb_life[position[0]][position[1]])
                 else:
                     # Bomb is left.
-                    ret[constants.Action.Left] = max(ret[constants.Action.Left],
+                    ret_strengths[constants.Action.Left] = max(ret_strengths[constants.Action.Left],
                                                      bomb['blast_strength'])
+                    ret_times[constants.Action.Left] = min(ret_times[constants.Action.Left],
+                                                         board_bomb_life[position[0]][position[1]])
             elif y == position[1]:
                 if x < position[0]:
                     # Bomb is down.
-                    ret[constants.Action.Down] = max(ret[constants.Action.Down],
+                    ret_strengths[constants.Action.Down] = max(ret_strengths[constants.Action.Down],
                                                      bomb['blast_strength'])
+                    ret_times[constants.Action.Down] = min(ret_times[constants.Action.Down],
+                                                         board_bomb_life[position[0]][position[1]] )
                 else:
                     # Bomb is down.
-                    ret[constants.Action.Up] = max(ret[constants.Action.Up],
+                    ret_strengths[constants.Action.Up] = max(ret_strengths[constants.Action.Up],
                                                    bomb['blast_strength'])
-        return ret
+                    ret_times[constants.Action.Up] = min(ret_times[constants.Action.Up],
+                                                         board_bomb_life[position[0]][position[1]] )
+        return ret_strengths, ret_times
 
     def _find_safe_directions(self, board, my_position, unsafe_directions,
                               bombs, enemies):
@@ -381,17 +401,17 @@ class StimpyAgent(BaseAgent):
 
     @staticmethod
     def _nearest_position(dist, objs, items, radius):
-        nearest = None
+        nearest = []
         dist_to = max(dist.values())
 
         for obj in objs:
             for position in items.get(obj, []):
                 d = dist[position]
                 if d <= radius and d <= dist_to:
-                    nearest = position
+                    nearest.append( position )
                     dist_to = d
-
-        return nearest
+        if not nearest: return None
+        return random.choice(nearest)
 
     @staticmethod
     def _get_direction_towards_position(my_position, position, prev):
