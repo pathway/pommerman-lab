@@ -151,18 +151,37 @@ class ObsTransformer(object):
         f.close()
 
     @staticmethod
-    def get_named_layers_from_board(full_obs, allboards):
+    def get_named_layers_from_board(full_obs, allboards, center):
         layer = {}
 
         #self.save_obs(full_obs)
-
         board = allboards['main']
-        bomb_blast_strength_board = allboards['bomb_blast_strength']
-        bomb_life_board = allboards['bomb_life']
 
-        # agents
+        # fog
+        ll = board == constants.Item.Fog.value
+        layer['Fog'] = ll.astype(int)
+        layer['visible'] = 1 - ll.astype(int)
+        fog=layer['Fog']
+        vis=layer['visible']
+
+        bomb_blast_strength_board = allboards['bomb_blast_strength']/2.0
+
+        bomb_life_empty = (allboards['bomb_life']>0).astype(int)
+        bomb_life_board = bomb_life_empty * (1.0 - (allboards['bomb_life']/10.0))
+
+        with np.printoptions(precision=2, suppress=True):
+            print(bomb_life_board)
+            print(bomb_blast_strength_board)
+        # values like blast and life: (-1=unknown,0=min,1=max)
+        # binary: (-1=no,0=unknown,1=yes)
+
+        # convert 1/0 rep into -1,0,1 rep for binaries
+        def convrt(el):
+            return el.astype(int) #  vis * ( (el.astype(int)*2)-1 )
+
+        # agents -- this one makes no sense
         ll = board == constants.Item.AgentDummy.value
-        layer['AgentDummy'] = ll.astype(int)
+        layer['AgentDummy'] = convrt(ll)
 
         ll = board == constants.Item.Agent0.value
         layer['Agent' + str(constants.Item.Agent0.value)] = ll.astype(int)
@@ -187,55 +206,50 @@ class ObsTransformer(object):
         # assuming agent in middle
         sidelen = board.shape[0]
         layer['SELF'] = np.zeros_like(board, dtype=np.int64)
-        layer['SELF'][ sidelen//2 ][  sidelen //2 ] = 1
+        if center: layer['SELF'][ sidelen//2 ][  sidelen //2 ] = 1
+        else: layer['SELF'][ full_obs['position'][0] ][ full_obs['position'][1] ] = 1
 
         layer['ALLY'] = np.zeros_like(board, dtype=np.int64)
-        if full_obs['teammate'].value != 9:
+        if full_obs['teammate'].value != 9: # not the dummy
             layer['ALLY'] += layer['Agent' + str(full_obs['teammate'].value)]
 
         # basics
         ll = board == constants.Item.Passage.value
-        layer['Passage'] = ll.astype(int)
+        layer['Passage'] = convrt(ll)
 
         ll = board == constants.Item.Wood.value
-        layer['Wood'] = ll.astype(int)
+        layer['Wood'] = convrt(ll)
 
         ll = board == constants.Item.Rigid.value
-        layer['Rigid'] = ll.astype(int)
+        layer['Rigid'] = convrt(ll)
 
-        layer['SOLID'] = layer['Wood'] + layer['Rigid']
-
-        layer['NAV'] = layer['Wood'] + layer['Rigid'] + layer['ENEMY'] + layer['ALLY']
         # should it have bomb?
 
         # bomb-related
         # change this
         ll = bomb_blast_strength_board > 0  # board == constants.Item.Bomb.value
-        layer['Bomb'] = ll.astype(int)  # create binary layer with bomb position
+        layer['Bomb'] = convrt(ll)  # create binary layer with bomb position
         # doing it this way does not suffer from confusion if agent is on top of bomb
         # in which case board does not show the bomb
 
         # add these to board...?
-        layer['bomb_blast_strength'] = allboards['bomb_blast_strength']
-        layer['bomb_life'] = allboards['bomb_life']
+        layer['bomb_blast_strength'] = bomb_blast_strength_board
+        layer['bomb_life'] = bomb_life_board
 
         ll = board == constants.Item.Flames.value
-        layer['Flames'] = ll.astype(int)
-
-        # fog
-        ll = board == constants.Item.Fog.value
-        layer['Fog'] = ll.astype(int)
+        layer['Flames'] = convrt(ll)
 
         # powerup
         ll = board == constants.Item.Kick.value
-        layer['Kick'] = ll.astype(int)
+        layer['Kick'] = convrt(ll)
+
         ll = board == constants.Item.ExtraBomb.value
-        layer['ExtraBomb'] = ll.astype(int)
+        layer['ExtraBomb'] = convrt(ll)
         ll = board == constants.Item.IncrRange.value
-        layer['IncrRange'] = ll.astype(int)
-        layer['NONKICK_POWER'] = layer['ExtraBomb'] + layer['IncrRange']
+        layer['IncrRange'] = convrt(ll)
+        layer['NONKICK_POWER'] = convrt(layer['ExtraBomb'] + layer['IncrRange'])
 
-
+        # aux layer special values
         layer['AUX'] = np.zeros_like(board, dtype=np.int64)
         layer['AUX'][0][0] = full_obs['ammo']
         layer['AUX'][1][0] = full_obs['can_kick']
@@ -290,12 +304,12 @@ class ObsTransformer(object):
 
         # plus NAV
         finals = ['SELF',  'ENEMY', 'ALLY',
-                  'Wood', 'Rigid', 'Kick', 'NONKICK_POWER',
-                  'Fog', 'Flames', 'Bomb',
+                  'Wood', 'Rigid', 'Kick', 'ExtraBomb',
+                  'Flames', 'Bomb',
                   'bomb_blast_strength','bomb_life', 'AUX' ]
 
         # start with first layer...
-        res =np.expand_dims(layer['SOLID'],axis=0)
+        res =np.expand_dims(layer['Fog'],axis=0)
         #print(res)
 
         for ff in finals:
@@ -341,7 +355,7 @@ class ObsTransformer(object):
                 int(pomsettings.pomset.args.preproc_center_viewsize), x, y)
             allboards = centered_allboards
 
-        layers = ObsTransformer.get_named_layers_from_board(obs, allboards)
+        layers = ObsTransformer.get_named_layers_from_board(obs, allboards,center)
         allboards = ObsTransformer.layerize_board( layers )
 
         allboards = allboards.transpose(1, 2, 0) # put channels at the end for tensorflow

@@ -177,7 +177,7 @@ class WrappedEnv(OpenAIGym):
 
     def reset(self):
         obs = self.gym.reset()
-        agent_obs = self.gym.featurize(obs[3])
+        agent_obs = self.gym.featurize(obs[self.gym.training_agent]) # CHANGED from 3
         return agent_obs
 
 

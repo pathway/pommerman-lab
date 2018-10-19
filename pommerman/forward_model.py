@@ -6,7 +6,9 @@ import numpy as np
 from . import constants
 from . import characters
 from . import utility
+import copy
 
+from .agents.agentlibs import *
 
 class ForwardModel(object):
     """Class for helping with the [forward] modeling of the game state."""
@@ -171,6 +173,8 @@ class ForwardModel(object):
              curr_flames,
              max_blast_strength=10):
         board_size = len(curr_board)
+
+        initial_board = copy.deepcopy(curr_board)
 
         # Tick the flames. Replace any dead ones with passages. If there is an
         # item there, then reveal that item.

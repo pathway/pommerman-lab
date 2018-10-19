@@ -91,6 +91,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
     modelfile = ''
 
     def reset(self):
+        self._prev_obs = None
         pass
 
     '''
@@ -147,6 +148,12 @@ class StableBaselinesBridgedAgent_Pomm(object):
 def rndstr(ff):
     return "{0:.2f}".format(round(ff, 3))
 
+
+from pommerman.timetron import *
+
+
+import copy
+
 class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
     def close(self):
@@ -158,7 +165,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
         if mode == "TRAIN":
 
-            print(' === Train mode ===')
+            print(' __ Train mode ______________________________________________________________________ ')
 
             ep_rewmean = self.agent.inner_agent.learn(log_interval=100000,total_timesteps=max_episode_timesteps*episodes, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
 
@@ -183,13 +190,29 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             res = scoreboard.init()
             total_res = scoreboard.init()
 
+            memtron = Memtron(obs)
+
             games = 0
             while games <= eval_games:
-                #action, _states = self.agent.factory.act(obs,deterministic=deterministic)
-                action, _states = self.agent.inner_agent.predict(obs)
+                # action, _states = self.agent.factory.act(obs,deterministic=deterministic)
+                # prepare input
+                # last, y = y[-1], y[:-1]
+
+                stacked_obs, _prev_last_obs = memtron.memerate(obs)
+                # ingest this memory, and recall past memories/future predictions
+
+                # agent predicting actions (returning internal states)
+                action, _states = self.agent.inner_agent.predict(stacked_obs)
                 obs, rewards, dones, info = self.agent.env.step(action)
                 step_r.append(rewards[0])
+
+                memtron.remember_transition(_prev_last_obs, action, obs, rewards[0], dones[0])
+                # ingest this transition
+
+
                 if dones[0]:
+
+                    memtron.episode_reset()
                     games +=1
                     ep_r.append(sum(step_r) / float(len(step_r)) )
                     i = info[0]
@@ -269,6 +292,9 @@ class StableBaselinesAgentFactory(BaseAgent):
     learner = True
     sbl_agent = None
     algorithm = None
+    _prev_obs = None
+
+    memtron = None
 
     def __init__(self, character=characters.Bomber,algorithm='ppo'):
         super(StableBaselinesAgentFactory, self).__init__(character)
@@ -280,19 +306,31 @@ class StableBaselinesAgentFactory(BaseAgent):
         self.folder=filename
         self.sbl_agent.folder=filename
 
+    def predict_future(self, states ):
+        return states_t_plus_1
+
+
+
     def featurize(self,states):
         ot = ObsTransformer()
         self._states = ot.obs_preproc_strategy(states,'board_3d')
-        return self._states
 
+        if not self.memtron:
+            self.memtron = Memtron(self._states)
+
+        stacked_obs, _prev_last_obs = self.memtron.memerate(self._states)
+        return stacked_obs
 
     def act(self, states, deterministic=False, action_space=None):
         obs = self.featurize(states)
+
         if 0:
             print('ACT self:',self, self.__repr__() ,'PID:',os.getpid())
             print('ACT self.sbl_agent:',self.sbl_agent, self.sbl_agent.__repr__() ,'PID:',os.getpid())
             print('ACT self.sbl_agent.inner_agent:',self.sbl_agent.inner_agent, self.sbl_agent.inner_agent.__repr__() ,'PID:',os.getpid())
         action, _states = self.sbl_agent.inner_agent.predict(obs)
+        self._prev_obs = obs
+
         return action
 
 
@@ -318,11 +356,9 @@ class StableBaselinesAgentFactory(BaseAgent):
 
         # default shapes
         out_width = env.action_space.n
-        #input_shape = ObsTransformer.obs_space_shape_detailed()
 
-        #board_input_shape = ObsTransformer.obs_space_shape_detailed()[0]
-        #env.observation_space = spaces.box.Box( high=1.0, low=0.0, shape=board_input_shape)
-        env.observation_space = ObsTransformer.obs_space_shape_detailed()
+        env.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,39))
+
 
         #dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]    # dopamine OBSERVATION_SHAPE can be a tuple
         #dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1  # number of complete past frames
@@ -348,7 +384,10 @@ class StableBaselinesAgentFactory(BaseAgent):
             self.sbl_agent.inner_agent = PPO2(policy_net, env, verbose=1,tensorboard_log=log_dir, learning_rate=lr )
             self.sbl_agent.factory = self
             if 0:
-                print('self.sbl_agent.inner_agent PPO2 CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())
+                print('self.sbl_agent.inner_agent LSTM CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())
+
+        # TODO: not clear if this is needed
+        #self.sbl_agent.inner_agent.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,42))
 
         self.sbl_agent.env = env
         self.sbl_agent.lr = lr

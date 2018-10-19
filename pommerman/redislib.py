@@ -2,10 +2,38 @@ REDIS = True
 
 from pprint import pprint as pp
 import redis
-import pickle as pkl
+import pickle
 
 global red
 red = redis.StrictRedis(host='localhost', port=6379, db=0) #, charset="utf-8", decode_responses=True)
+
+pkl = pickle.dumps
+unpkl = pickle.loads
+
+# calling code should not worry about pickling/unpickling
+
+class redset():
+    def __init__(self,name):
+        self.name=name
+
+    def sadd(self,value):
+        pv = pkl(value)
+        res =  red.sadd(self.name, pv)
+        return res
+
+    def srandbatch(self,count):
+        res_all = red.srandmember(self.name,count)
+        res_ar=[]
+        for mm in res_all:
+            res_dec = unpkl(mm)
+            #print(res_dec)
+            res_ar.append(res_dec)
+        return res_ar
+
+    def smembers(self):
+        m= red.smembers(self.name)
+        return [unpkl(mm) for mm in m]
+
 
 class redpom():
     pass
@@ -13,7 +41,7 @@ class redpom():
 class redpom_q(redpom):
 
     def enq(self, queue_label, data={}):
-        res = red.lpush( queue_label, pkl.dumps( data ) )
+        res = red.lpush( queue_label, pkl( data ) )
         return res
 
     def reenq(self, existing_queue_label, new_queue_label, count=1):
@@ -24,7 +52,7 @@ class redpom_q(redpom):
         res = red.lpop( queue_label)
         if res is None:
             return None
-        res_data = pkl.loads( res )
+        res_data = unpkl( res )
         return res_data
 
     def view(self, queue_label, count=1):
