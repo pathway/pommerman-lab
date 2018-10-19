@@ -18,6 +18,7 @@ class StimpyAgent(BaseAgent):
     """
     agent_image = 'agent-stimpy'
 
+
     def __init__(self, *args, **kwargs):
         super(StimpyAgent, self).__init__(*args, **kwargs)
 
