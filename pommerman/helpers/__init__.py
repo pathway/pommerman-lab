@@ -29,6 +29,8 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.MouseAgent()
     elif agent_type == "zombie":
         agent_instance = agents.ZombieAgent()
+    elif agent_type == "simple":
+        agent_instance = agents.SimpleAgent()
     elif agent_type == "random":
         agent_instance = agents.RandomAgent()
     elif agent_type == "docker":
@@ -42,6 +44,9 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         assert port is not None
         agent_instance = agents.DockerAgent(
             agent_control, port=port, server=server, env_vars=docker_env_dict)
+    elif agent_type == "http":
+        host, port = agent_control.split(":")
+        agent_instance = agents.HttpAgent(port=port, host=host)
     elif agent_type == "test":
         agent_instance = eval(agent_control)()
     elif agent_type == "tensorforce":

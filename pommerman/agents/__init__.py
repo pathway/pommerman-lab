@@ -2,6 +2,7 @@
 from .base_agent import BaseAgent
 from .docker_agent import DockerAgent
 from .player_agent import PlayerAgent, PlayerAgentBlocking
+from .http_agent import HttpAgent
 from .random_agent import RandomAgent
 from .simple_agent import SimpleAgent
 from .stimpy_agent import StimpyAgent
