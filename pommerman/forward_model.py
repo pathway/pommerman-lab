@@ -35,7 +35,7 @@ class ForwardModel(object):
         self._track_agent_actions_extra= []
 
         dic = {}
-        extra_dic={'kick':0,'kill':0,'die':0,'enemy_deaths':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0, 'get_kick':0,}
+        extra_dic={'kick':0,'kill':0,'kill_ally':0,'kill_enemy':0,'kill_self':0,'die':0,'deaths_enemy':0,'deaths_ally':0,'jostle':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0, 'get_kick':0,}
         for a in range(0, NUM_AGENTS):
             self._track_agent_actions_extra.append(extra_dic.copy())
 
@@ -106,6 +106,14 @@ class ForwardModel(object):
                 actions, board, agents, bombs, items, flames)
             next_obs = self.get_observations(
                 board, agents, bombs, is_partially_observable, agent_view_size)
+
+            global_obs = self.get_observations_complete(
+                board, agents, bombs, is_partially_observable=False, agent_view_size=10)
+
+            import pomsettings
+            pomsettings.pomset.global_obs = global_obs
+
+
             reward = self.get_rewards(agents, game_type, step_count, max_steps)
             done = self.get_done(agents, game_type, step_count, max_steps,
                                  training_agent)
@@ -164,6 +172,12 @@ class ForwardModel(object):
             else:
                 ret.append(act_ex_communication(agent))
         return ret
+
+    def get_ally_enemies_0based(self, agent_object):
+        aa_teammate_index = agent_object._character.teammate.value - 10
+        aa_enemy_indexes = [en.value - 10 for en in agent_object._character.enemies]
+        return aa_teammate_index, aa_enemy_indexes
+
 
     def step(self,actions,
              curr_board,
@@ -589,28 +603,67 @@ class ForwardModel(object):
         for flame in curr_flames:
             curr_board[flame.position] = constants.Item.Flames.value
 
+
         # Kill agents on flames. Otherwise, update position on curr_board.
         for agent in alive_agents:
             if curr_board[agent.position] == constants.Item.Flames.value:
                 # mark death
                 self._track_agent_actions_extra[agent.agent_id]['die'] += 1
 
-                for aa in alive_agents:
-                    if aa.agent_id != agent.agent_id:
-                        self._track_agent_actions_extra[aa.agent_id]['enemy_deaths'] += 1 # TODO: distinguish
+                killed_agent = agent
 
+                # give all living opponents death bounty / teammate death penalty
+                for aa in alive_agents:
+                    if aa.agent_id != killed_agent.agent_id:
+                        aa_teammate_index, aa_enemy_indexes = self.get_ally_enemies_0based( aa )
+
+                        if killed_agent.agent_id == aa_teammate_index:
+                            self._track_agent_actions_extra[aa.agent_id]['deaths_ally'] += 1
+                        elif killed_agent.agent_id in aa_enemy_indexes:
+                            self._track_agent_actions_extra[aa.agent_id]['deaths_enemy'] += 1
 
                 killer_agent_id = None
                 for flame in curr_flames:
+                    # THIS agent is dying in the flames right now
                     if flame.position == agent.position:
                         killer_agent_id = flame._causer
                         break
 
-                # loop through flames, looking for the owner of the one that killed us
+                # try to find the killer
+                killer_agent = None
+                if killer_agent_id:
+                    for agent_search in alive_agents:
+                        if agent_search._character.agent_id == killer_agent_id:
+                            killer_agent = agent_search
+                            break
+
                 try:
-                    self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
-                except:
+                    if killer_agent:
+                        # assign kill credit
+                        self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
+
+                        # determine enemies/allies of killer
+                        killed_teammate_index, killed_enemy_indexes = self.get_ally_enemies_0based(agent)
+
+                        if killer_agent_id == killed_teammate_index:
+                            self._track_agent_actions_extra[killer_agent_id]['kill_ally'] += 1
+
+                        elif killer_agent_id in killed_enemy_indexes:
+                            self._track_agent_actions_extra[killer_agent_id]['kill_enemy'] += 1
+
+                        elif killer_agent_id == agent.agent_id:
+                            self._track_agent_actions_extra[killer_agent_id]['kill_self'] += 1
+
+                        else:
+                            print("strange case")
+                            sys.exit(1)
+
+
+                except Exception as e:
+                    print(e)
                     print('killer tracking failed',killer_agent_id,agent.position)
+                    sys.exit(1)
+
                     #print('killermap',exploded_map_killer)
                     ''' Expect failure of 
                     killer tracking failed 255 (8, 8)
@@ -636,6 +689,31 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
         return curr_board, curr_agents, curr_bombs, curr_items, curr_flames
 
+    @staticmethod
+    def make_bomb_maps(bombs,position,_is_partially_observable,agent_view_size,board_size):
+        ''' Makes an array of an agents bombs and the bombs attributes '''
+        blast_strengths = np.zeros((board_size, board_size))
+        life = np.zeros((board_size, board_size))
+
+        for bomb in bombs:
+            x, y = bomb.position
+            if not _is_partially_observable \
+               or ForwardModel.in_view_range(position, x, y,agent_view_size):
+                blast_strengths[(x, y)] = bomb.blast_strength
+                life[(x, y)] = bomb.life
+        return blast_strengths, life
+
+
+    @staticmethod
+    def in_view_range(position, v_row, v_col, agent_view_size):
+        '''Checks to see if a tile is in an agents viewing area'''
+        row, col = position
+        return all([
+            row >= v_row - agent_view_size, row <= v_row + agent_view_size,
+            col >= v_col - agent_view_size, col <= v_col + agent_view_size
+        ])
+
+
     def get_observations(self, curr_board, agents, bombs,
                          is_partially_observable, agent_view_size, 
                          game_type, game_env):
@@ -645,27 +723,6 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         memory.
         """
         board_size = len(curr_board)
-
-        def make_bomb_maps(position):
-            ''' Makes an array of an agents bombs and the bombs attributes '''
-            blast_strengths = np.zeros((board_size, board_size))
-            life = np.zeros((board_size, board_size))
-
-            for bomb in bombs:
-                x, y = bomb.position
-                if not is_partially_observable \
-                   or in_view_range(position, x, y):
-                    blast_strengths[(x, y)] = bomb.blast_strength
-                    life[(x, y)] = bomb.life
-            return blast_strengths, life
-
-        def in_view_range(position, v_row, v_col):
-            '''Checks to see if a tile is in an agents viewing area'''
-            row, col = position
-            return all([
-                row >= v_row - agent_view_size, row <= v_row + agent_view_size,
-                col >= v_col - agent_view_size, col <= v_col + agent_view_size
-            ])
 
         attrs = [
             'position', 'blast_strength', 'can_kick', 'teammate', 'ammo',
@@ -678,6 +735,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         ]
 
         observations = []
+
+        # make one for every agent
         for agent in agents:
             agent_obs = {'alive': alive_agents}
             board = curr_board
@@ -685,10 +744,10 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
                 board = board.copy()
                 for row in range(board_size):
                     for col in range(board_size):
-                        if not in_view_range(agent.position, row, col):
+                        if not ForwardModel.in_view_range(agent.position, row, col,agent_view_size):
                             board[row, col] = constants.Item.Fog.value
             agent_obs['board'] = board
-            bomb_blast_strengths, bomb_life = make_bomb_maps(agent.position)
+            bomb_blast_strengths, bomb_life = self.make_bomb_maps(bombs,agent.position,is_partially_observable,agent_view_size,board_size=board_size)
             agent_obs['bomb_blast_strength'] = bomb_blast_strengths
             agent_obs['bomb_life'] = bomb_life
             agent_obs['game_type'] = game_type.value
@@ -700,6 +759,39 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             observations.append(agent_obs)
 
         return observations
+
+
+
+    def get_observations_complete(self, curr_board, agents, bombs,
+                         is_partially_observable, agent_view_size,
+                         game_type, game_env):
+        """Gets the observations as an np.array of the visible squares.
+
+        The agent gets to choose whether it wants to keep the fogged part in
+        memory.
+        """
+        board_size = len(curr_board)
+
+        alive_agents = [
+            utility.agent_value(agent.agent_id)
+            for agent in agents
+            if agent.is_alive
+        ]
+
+        # make one for every agent
+        global_obs = {'alive': alive_agents}
+        board = curr_board
+        global_obs['board'] = board
+        bomb_blast_strengths, bomb_life = self.make_bomb_maps(bombs,None,False,agent_view_size=10,board_size=board_size)
+        global_obs['bomb_blast_strength'] = bomb_blast_strengths
+        global_obs['bomb_life'] = bomb_life
+        global_obs['game_type'] = game_type.value
+        global_obs['game_env'] = game_env
+        # do need to address teams somehow?
+
+        return global_obs
+
+
 
     def get_done(self,agents, step_count, max_steps, game_type, training_agent):
         alive = [agent for agent in agents if agent.is_alive]
@@ -768,126 +860,74 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
                 'alive': alive
             }
 
-    def get_rewards(self, agents, game_type, step_count, max_steps):
+    def get_rewards_shaped(self, agents, game_type, step_count, max_steps):
         gamescore_reward = self.get_rewards_standard(agents, game_type, step_count, max_steps)
 
-        NUM_AGENTS = 4
-        r_total = [0.0] * NUM_AGENTS
 
         rr=self._reward_system
         #print(rr)
         reward_systems={}
-        reward_systems['std'] = \
+
+        def get_rs():
+            rs= \
             { 'R_FACTOR_TICK_SURVIVAL' : 0.0,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':0.00,
-            'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 1.0,
-              }
-
-        reward_systems['pu-eater-anxious'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.01,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':-0.002,
-            'R_FACTOR_ATTEMPTS':[-0.001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-
-        reward_systems['murder-std'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.000,
-            'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.08333,'enemy_deaths':0.08333,'die':0.0,'jostle':0.0,'pu_all':0.01,'pu_kick':0.0,'pu_am':0.01,'pu_rng':0.01,'wood_burn':0.01, 'get_kick':0.05, },
-            'R_FACTOR_INVALID':0.0,
-            'R_FACTOR_ATTEMPTS':[0.00, 0.0, 0.0, 0.0, 0.0, 0.001, ],
-            'R_FACTOR_GAMESCORE' : 0.4, # .5 by kills, .1 by woodburn and powerups, 0.1 by bombing?
-              }
-
-        reward_systems['murder'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.000,
-            'R_FACTORS_EXTRA':{'kick':0.00,'kill':0.333,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.05 },
-            'R_FACTOR_INVALID':-0.002,
-            'R_FACTOR_ATTEMPTS':[0.00, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 1.0,
-              }
-
-        reward_systems['murder-shaped'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.001,'kill':0.5,'enemy_deaths':0.333,'die':-1.0,'jostle':0.0,'pu_all':0.05,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
-            'R_FACTOR_INVALID':-0.002,
-            'R_FACTOR_ATTEMPTS':[-0.001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
-            'R_FACTOR_GAMESCORE' : 1.0,
-              }
-
-
-        reward_systems['wood-burner'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.00,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
-            'R_FACTOR_INVALID':-0.002,
-            'R_FACTOR_ATTEMPTS':[-0.0001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-
-        reward_systems['jostler'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.5,'pu_all':0.00,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':-0.002,
-            'R_FACTOR_ATTEMPTS':[-0.0001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
+                'R_FACTORS_EXTRA':{'kick':0.0,
+                                   'kill':0.0,'kill_ally':0.0,'kill_enemy':0.0,'kill_self':0.0,
+                                   'deaths_enemy': 0, 'deaths_ally': 0,
+                                   'die':0.0,
+                                   'jostle':0.0,
+                                   'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,
+                                   'wood_burn':0.0 },
+                'R_FACTOR_INVALID':0.00,
+                'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
+                'R_FACTOR_GAMESCORE' : 0.0,
             }
+            return rs
+
+        rs={}
+        rs['zero'] = get_rs()
+
+        rs['std'] = get_rs()
+        rs['std']['R_FACTOR_GAMESCORE']=1.0
+
+
+        rs['jostler'] = get_rs()
+        rs['jostler']['R_FACTORS_EXTRA']['jostle'] = 0.01
+
+        rs['survival-time'] = get_rs()
+        rs['survival-time']['R_FACTOR_TICK_SURVIVAL'] = 0.001
+
+        rs['valid_anxious'] = get_rs()
+        rs['valid_anxious']['R_FACTOR_INVALID'] = -0.002
+        rs['valid_anxious']['R_FACTOR_TICK_SURVIVAL'] = 0.001
+        rs['valid_anxious']['R_FACTOR_ATTEMPTS'][0] = -0.001
+
+
+        rs['murder'] = get_rs()
+        rs['murder']['R_FACTORS_EXTRA']['kill_enemy'] = 0.25
+        rs['murder']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.25
+        rs['murder']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
+
+        rs['theydie'] = get_rs()
+        rs['theydie']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.5
+        rs['theydie']['R_FACTORS_EXTRA']['deaths_ally'] = -0.1
+
+
+        rs['kickcool'] = get_rs()
+        rs['kickcool']['R_FACTORS_EXTRA']['get_kick'] = 0.05
+        rs['kickcool']['R_FACTORS_EXTRA']['pu_all'] = 0.01
+
+        # .5 by kills, .1 by woodburn and powerups, 0.1 by bombing?
+        # std + muder + kickcool
+
+        rs['woodburn'] = get_rs()
+        rs['woodburn']['R_FACTORS_EXTRA']['wood_burn'] = 0.01
 
 
 
-        reward_systems['wood-burner-murder'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.5,'die':0.0,'jostle':0.0,'pu_all':0.00,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
-            'R_FACTOR_INVALID':-0.002,
-            'R_FACTOR_ATTEMPTS':[-0.0001, 0.0, 0.0, 0.0, 0.0, 0.001, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-
-
-        reward_systems['shaped-001'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.02,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':1.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':-0.1,
-            'R_FACTOR_ATTEMPTS':[-0.1, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 10.0,
-              }
-        reward_systems['survival-time'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.001,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':0.00,
-            'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-
-        reward_systems['survival-nonstop-valid'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.01,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.0,'die':0.0,'jostle':0.0,'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':-0.005,
-            'R_FACTOR_ATTEMPTS':[-0.005, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-
-        reward_systems['survive-valid-nogamescore-mix1'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.005,
-            'R_FACTORS_EXTRA':{'kick':0.01,'kill':0.5,'die':-2.0,'jostle':0.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.1 },
-            'R_FACTOR_INVALID':-0.01,
-            'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-        reward_systems['anxious-valid-nogamescore-mix2'] = \
-            { 'R_FACTOR_TICK_SURVIVAL' : 0.00,
-            'R_FACTORS_EXTRA':{'kick':0.0,'kill':0.5,'die':-2.0,'jostle':0.0,'pu_all':0.2,'pu_kick':0.0,'pu_am':0,'pu_rng':0,'wood_burn':0.0 },
-            'R_FACTOR_INVALID':-0.01,
-            'R_FACTOR_ATTEMPTS':[-0.02, 0.0, 0.0, 0.0, 0.0, 0.0, ],
-            'R_FACTOR_GAMESCORE' : 0.0,
-              }
-
-        r=reward_systems[rr]
-        r_shaped = [0.0] * NUM_AGENTS
-
-
-        for ag in range(0,len(agents)):
+        def get_subrewards( reward_system, agent_id ):
+            r = reward_system
+            ag = agent_id
 
             # get counts of various events
             attempt=self._track_agent_actions_attempted[ag]
@@ -898,40 +938,39 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             r_extra = 0.0
             for k in r['R_FACTORS_EXTRA'].keys():
                 r_extra += r['R_FACTORS_EXTRA'][k] * extra[k]
-                '''
-                if not 'R_FACTORS_EXTRA' in self.r_cum:
-                    self.r_cum['R_FACTORS_EXTRA']={}
-                if not k in self.r_cum['R_FACTORS_EXTRA']:
-                    self.r_cum['R_FACTORS_EXTRA'][k]=0.0
-                    self.r_cum['R_FACTORS_EXTRA'][k] += r['R_FACTORS_EXTRA'][k]
-                '''
 
             r_invalid=0
             for ind in range(0,len(invalid)):
                 r_invalid += invalid[ind] * r['R_FACTOR_INVALID']
-                '''
-                if not 'R_FACTOR_INVALID' in self.r_cum:
-                    self.r_cum['R_FACTOR_INVALID']=[]
-                if not k in self.r_cum['R_FACTOR_INVALID']:
-                    self.r_cum['R_FACTOR_INVALID'][k]=0.0
-                self.r_cum['R_FACTOR_INVALID'][k] += r['R_FACTOR_INVALID']
-                '''
 
             r_attempt=0
             for ind in range(0,len(invalid)):
                 r_attempt += attempt[ind] * r['R_FACTOR_ATTEMPTS'][ind]
 
-            '''
-            self.r_cum['R_FACTOR_TICK_SURVIVAL'] += r['R_FACTOR_TICK_SURVIVAL']
-            self.r_cum['R_FACTOR_GAMESCORE'] += r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
-            #self.r_cum['R_TOTAL'] += r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
-            '''
-
+            r_shaped = 0.0
             if agents[ag]._character.is_alive:
-                r_shaped[ag] = r_extra + r_invalid + r_attempt + r['R_FACTOR_TICK_SURVIVAL']
+                r_shaped += r['R_FACTOR_TICK_SURVIVAL']
+                r_shaped += r_extra + r_invalid + r_attempt
 
-            #{'kick':0,'kill':0,'die':0,'pu_all':0,'pu_kick':0,'pu_am':0,'pu_rng':0,'wood_burn':0}
-            r_total[ag] = r_shaped[ag]  +  r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
+            r_total = r_shaped  +  r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
+
+            return r_total
+
+
+        # 0.5*std + 0.25*murder + 0.25*kickcool
+        NUM_AGENTS = 4
+        r_total = [0.0] * NUM_AGENTS
+
+        sub_rewards_factors={ ('survival-time',0.2),('std',0.4),('woodburn',0.2),('theydie',0.2), }
+        ag_subrewards=defaultdict(float)
+
+        for ag in range(0, len(agents)):
+            for sr_label, sr_ratio in sub_rewards_factors:
+                subr = get_subrewards( rs[sr_label], ag)
+                ag_subrewards[sr_label] = subr # cache just cause
+
+                r_total[ag] += subr * sr_ratio
+
 
         #print(r_total)
         if 0:

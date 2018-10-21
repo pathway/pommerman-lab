@@ -1,4 +1,5 @@
 import numpy as np
+from pprint import pprint as pp
 
 try:
     from . import redislib
@@ -37,224 +38,7 @@ def futron_label_layers(obs):
     return obs[:,:,:].astype(float)
 
 
-'''
 
-import torch
-import torch.nn as nn
-import torchvision
-import torchvision.transforms as transforms
-
-
-def trainer():
-    # Hyper-parameters
-    input_size = 784
-    num_classes = 10
-    num_epochs = 100
-    batch_size = 128
-    learning_rate = 0.001
-
-    #device_label='cpu'
-    device_label='cuda'
-    device = torch.device(device_label)  #
-
-    kwargs = {'num_workers': 1, 'pin_memory': True}  #if use_cuda else {}
-
-
-    # MNIST dataset (images and labels)
-    train_dataset = torchvision.datasets.MNIST(root='../../data',
-                                               train=True,
-                                               transform=transforms.ToTensor(),
-                                               download=True)
-
-    test_dataset = torchvision.datasets.MNIST(root='../../data',
-                                              train=False,
-                                              transform=transforms.ToTensor())
-
-    # Data loader (input pipeline)
-    train_loader = torch.utils.data.DataLoader(dataset=train_dataset,
-                                               batch_size=batch_size,
-                                               shuffle=True,  **kwargs)
-
-    test_loader = torch.utils.data.DataLoader(dataset=test_dataset,
-                                              batch_size=batch_size,
-                                              shuffle=False,  **kwargs)
-
-
-    # Logistic regression model
-    model = nn.Linear(input_size, num_classes)
-    model = model.to(device=device)
-
-    # Loss and optimizer
-    # nn.CrossEntropyLoss() computes softmax internally
-    criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate)
-
-    # Train the model
-    total_step = len(train_loader)
-    for epoch in range(num_epochs):
-        for i, (images, labels) in enumerate(train_loader):
-            images = images.to(device=device)
-            labels = labels.to(device=device)
-
-            # Reshape images to (batch_size, input_size)
-            images = images.reshape(-1, 28 * 28)
-
-            # Forward pass
-            outputs = model(images)
-            #outputs = outputs.cuda()
-            loss = criterion(outputs, labels)
-
-            # Backward and optimize
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-
-            if (i + 1) % 100 == 0:
-                print('Epoch [{}/{}], Step [{}/{}], Loss: {:.4f}'
-                      .format(epoch + 1, num_epochs, i + 1, total_step, loss.item()))
-
-    # Test the model
-    # In test phase, we don't need to compute gradients (for memory efficiency)
-    with torch.no_grad():
-        correct = 0
-        total = 0
-        for images, labels in test_loader:
-            images = images.reshape(-1, 28 * 28)
-            outputs = model(images)
-            #outputs.to(device=device)
-            _, predicted = torch.max(outputs.data, 1)
-            total += labels.size(0)
-            correct += (predicted == labels).sum()
-
-        print('Accuracy of the model on the 10000 test images: {} %'.format(100 * correct / total))
-
-    # Save the model checkpoint
-    torch.save(model.state_dict(), 'model.ckpt')
-
-
-
-
-
-
-
-
-class FutronNet(nn.Module):
-
-    def __init__(self):
-        super().__init__()
-
-        inchan=28   # pastron_stack + obs
-
-        chan=64
-        self.conv1 = nn.Conv2d(inchan, chan, kernel_size=5, stride=2)
-        self.bn1 = nn.BatchNorm2d(chan)
-
-        chan2 = 64
-        self.conv2 = nn.Conv2d(chan, chan2, kernel_size=5, stride=2)
-        self.bn2 = nn.BatchNorm2d(chan2)
-
-        out_chan = 42
-        self.conv3 = nn.Conv2d(chan2, out_chan, kernel_size=5, stride=2)
-
-
-    def forward(self, x):
-        x = self.conv1(x)
-        return x
-
-        x = x.type(torch.FloatTensor)
-        return x
-
-        x = F.relu(self.bn1(self.conv1(x)))
-        x = F.relu(self.bn2(self.conv2(x)))
-        x = self.conv3(x)
-        return x.view(x.size(0), -1)
-
-
-
-def train2(train_pairs):
-    device_label='cpu'
-    device = torch.device(device_label)  #
-
-    num_epochs = 2
-
-    # Hyper-parameters
-    input_size = 784
-    num_classes = 10
-    batch_size = 128
-    learning_rate = 0.001
-
-    # Logistic regression model
-    model = FutronNet()
-    model = model.to(device=device)
-
-    criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate)
-
-    total_step = 10
-    for epoch in range(num_epochs):
-        for i, (inputs, labels) in enumerate(train_pairs):
-
-            inputs = [futron_input_layers(ii) for ii in inputs]
-            #inputs = [np.transpose(ii,(0, 3, 2, 1)) for ii in inputs]
-
-            inputs = obs_npstack_fuse(inputs)
-            inputs = torch.tensor(inputs)
-            inputs = inputs.float()
-            inputs = inputs.to(device=device)
-
-            label = futron_label_layers(labels)
-            labels = torch.tensor(labels)
-            labels = labels.float()
-            labels = labels.to(device=device)
-
-            # Reshape images to (batch_size, input_size)
-            #inputs = inputs.reshape(-1, 28 * 28)
-
-            # Forward pass
-            model_output = model(inputs)
-            model_output = model_output.float()
-            #outputs = outputs.cuda()
-            loss = criterion(model_output, labels)
-
-            # Backward and optimize
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-
-            if (i + 1) % 100 == 0:
-                print('Epoch [{}/{}], Step [{}/{}], Loss: {:.4f}'
-                      .format(epoch + 1, num_epochs, i + 1, total_step, loss.item()))
-
-    # Test the model
-    # In test phase, we don't need to compute gradients (for memory efficiency)
-    ' ''
-    with torch.no_grad():
-        correct = 0
-        total = 0
-        for images, labels in test_loader:
-            images = images.reshape(-1, 28 * 28)
-            outputs = model(images)
-            #outputs.to(device=device)
-            _, predicted = torch.max(outputs.data, 1)
-            total += labels.size(0)
-            correct += (predicted == labels).sum()
-
-        print('Accuracy of the model on the 10000 test images: {} %'.format(100 * correct / total))
-
-    # Save the model checkpoint
-    torch.save(model.state_dict(), 'model.ckpt')
-    ' ''
-
-'''
-
-
-
-
-'''Trains a simple convnet on the MNIST dataset.
-Gets to 99.25% test accuracy after 12 epochs
-(there is still a lot of margin for parameter tuning).
-16 seconds per epoch on a GRID K520 GPU.
-'''
 
 import keras
 from keras.datasets import mnist
@@ -268,12 +52,22 @@ import tensorflow as tf
 #k=K.tensorflow_backend._get_available_gpus()
 #print(k)
 
+
 FUTRON_LAYERS_OUT=4
+POMPREDICTOR_LAYERS_OUT=13
+
+
+def base_cnn_layer( inp ):
+    x=Conv2D(32, kernel_size=(5, 5),activation='relu',padding='same',)(inp)
+    x=keras.layers.BatchNormalization()(x)
+    return x
+
+
 
 class deep_net_keras:
 
     filepath='model_saved.save'
-    batch_size=128
+    batch_size=32
 
     def __init__(self,filepath):
         self.setpath(filepath)
@@ -299,27 +93,13 @@ class deep_net_keras:
             self.compile()
 
     def create_model(self):
-        self._create_model( self.input_shape)
+        self._create_model( self.input_shapes)
 
-    def _create_model(self, input_shape):
-        inputs = keras.Input(shape=input_shape)
-
-        x=Conv2D(32, kernel_size=(5, 5),
-                         activation='relu',padding='same',)(inputs)
-        x=keras.layers.BatchNormalization()(x)
-        x=Conv2D(32, kernel_size=(5, 5),activation='relu',padding='same',)(x)
-        x=keras.layers.BatchNormalization()(x)
-        x=Conv2D(32, kernel_size=(5, 5),activation='relu',padding='same',)(x)
-        x=keras.layers.BatchNormalization()(x)
-        x=Conv2D(32, kernel_size=(5, 5),activation='relu',padding='same',)(x)
-        x=keras.layers.BatchNormalization()(x)
-        x=Conv2D(32, kernel_size=(5, 5),activation='relu',padding='same',)(x)
-        x=keras.layers.BatchNormalization()(x)
+    def _create_model(self, input_shapes):
+        inputs = keras.Input(shape=input_shapes[0])
         x=Conv2D(FUTRON_LAYERS_OUT, kernel_size=(5, 5), activation='linear', padding='same', )(x)
         predictions=x
-
         #predictions=keras.layers.add( [x,inputs])
-
         self.model = keras.Model( inputs=inputs, outputs=predictions)
         return self.model
 
@@ -346,46 +126,152 @@ class deep_net_keras:
         print('Test accuracy:', score[1])
         return score[1]
 
+
+
+
+
+
+class futron_deep_net_keras_1(deep_net_keras):
+
+    def _create_model(self, input_shapes):
+        inputs = keras.Input(shape=input_shapes[0])
+
+        x=base_cnn_layer(inputs)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+
+        # can use sigmoid if all outputs are between 0 and 1...?
+        x=Conv2D(FUTRON_LAYERS_OUT, kernel_size=(5, 5), activation='sigmoid', padding='same', )(x)
+        predictions=x
+
+        #predictions=keras.layers.add( [x,inputs])
+
+        self.model = keras.Model( inputs=inputs, outputs=predictions)
+        return self.model
+
+
+
+
+class contextfree_pompredictor_deep_net_keras_1(deep_net_keras):
+
+    def _create_model(self, input_shapes):
+        inputs = keras.Input(shape=input_shapes[0])
+        x=base_cnn_layer(inp)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+        x=Conv2D(POMPREDICTOR_LAYERS_OUT, kernel_size=(5, 5), activation='linear', padding='same', )(x)
+        predictions=x
+        #predictions=keras.layers.add( [x,inputs])
+        self.model = keras.Model( inputs=inputs, outputs=predictions)
+        return self.model
+
+
+
+class contextual_pompredictor_deep_net_keras_1(deep_net_keras):
+
+    def _create_model(self, input_shapes):
+        obs_inputs = keras.Input(shape=input_shapes[0]) #_obs)
+        blf_inputs = keras.Input(shape=input_shapes[1]) #_prev_belief)
+
+        x=base_cnn_layer(obs_inputs)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+        obs_hip=x
+
+        x=base_cnn_layer(blf_inputs)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+        blf_hip=x
+
+        spine = keras.layers.Concatenate( [obs_hip,blf_hip ])
+
+        x=base_cnn_layer(spine)
+        x=base_cnn_layer(x)
+        x=base_cnn_layer(x)
+
+        x=Conv2D(POMPREDICTOR_LAYERS_OUT, kernel_size=(5, 5), activation='linear', padding='same', )(x)
+        predictions=x
+        #predictions=keras.layers.add( [x,inputs])
+        self.model = keras.Model( inputs=[obs_inputs,blf_inputs], outputs=predictions)
+        return self.model
+
+
+
+
+
+
 import sklearn
 import sklearn.model_selection
 
 
 
+# Another idea is to store the entire game in 1 object.
+# That could be file or in redis.
+# Then we pick random games and play the whole game.
 
 
+
+class EnvMem:
+    count=0
+
+    def __init__(self):
+        self.storage_set = redislib.redset('futron_storage')
+        #self.storage_list = redislib.redlist('futron_storage')
+
+    def store(self, past_obs, action, obs, reward, done, glob_obs ):
+        self.example_obs=obs    # isnt right
+        tupl = (past_obs, action, obs, reward, done, glob_obs)
+
+        # added to set
+        self.storage_set.sadd( tupl )
+
+        # should we ALSO add it to a list.  That way we can replay whole sequences.
+        # will this be a massive list?
+        #self.storage_list.sadd( tupl )
+
+        self.count += 1
+        SAVE_FREQ = 1000
+        pass
+
+    # get random mems
+    def sample(self, batch_size):
+        res= self.storage_set.srandbatch(batch_size)
+        return res
+
+    # get random sequences
+    '''
+    def sample_seqs(self, batch_size):
+        res= self.storage_set.srandbatch(batch_size)
+        return res
+    '''
 
 
 
 
 class Futron:
-    memory = []
     example_obs = None
 
-    def __init__(self):
+    def __init__(self,input_shape):
         self.count = 0
-        self.load()
-        self.storage = redislib.redset('futron_storage')
+        self.env_mem = EnvMem()
+
+        #x_all, y_all = self.fetch_batch()
+        self.model = futron_deep_net_keras_1('model_saved1.keras')
+        self.model.input_shapes = [(input_shape[0], input_shape[1], input_shape[2],), ]
+        self.model.load_or_init()
+        print(self.model.model.summary())
+
+    def predict(self, obs):
+        obs=np.expand_dims(obs, axis=0)
+        return self.model.model.predict([obs,])
+
+    # -- before this point: using memtron
+
+    # -- after this point: training memtron
 
 
-    def store(self, past_obs, action, obs, reward, done ):
-        self.example_obs=obs    # isnt right
-        tupl = (past_obs, action, obs, reward, done)
-        #self.memory.append( tupl )
-        self.storage.sadd( tupl )
-        self.count += 1
-        SAVE_FREQ = 1000
-        if self.count % SAVE_FREQ == 0:
-            self.save()
-        pass
-
-    def save(self):
-        # cloudpkl?
-        # torch.save(model.state_dict(), PATH)
-        pass
-
-    def load(self):
-        # cloudpkl?
-        pass
 
     # convert from (regular python) arrays, to numpy arrays
     def mems_to_stack(self,mems):
@@ -393,6 +279,9 @@ class Futron:
         y = []
         for m in mems:
 
+            #print(m[0][0].shape)
+            if len(m[0][0].shape)==3:
+                pass
             # input vector
             x.append(np.concatenate(m[0], axis=3))
 
@@ -409,13 +298,18 @@ class Futron:
         return x_stack, y_stack
 
 
+
     def fetch_batch(self):
         # fetch samples
-        batch_size=1024*4
-        mems = self.sample(batch_size)
-        if mems==[]: print("no memories"); return
+        batch_size=32
+        mems_raw = self.env_mem.sample(batch_size)
+        mems = [(rec[0],rec[2]) for rec in mems_raw]
+        if mems==[]:
+            print("no memories");
+            return None, None
+
         mems_stack_in, mems_stack_out  = self.mems_to_stack(mems)
-        print( mems_stack_in.shape, mems_stack_out.shape)
+        #print( mems_stack_in.shape, mems_stack_out.shape)
         return mems_stack_in, mems_stack_out
 
 
@@ -423,17 +317,15 @@ class Futron:
         import numpy
         import random
 
-        x_all, y_all = self.fetch_batch()
-        self.model = deep_net_keras('model_saved1.keras')
-        self.model.input_shape = (x_all.shape[1], x_all.shape[2], x_all.shape[3],)
-
-        self.model.load_or_init()
         print(self.model.model.summary())
 
         print("TRAINUP")
         for iter in range(0,20):
             print ('*** Itern ',iter)
             x_all, y_all = self.fetch_batch()
+
+            # notice we are not keeping ANY samples out of training.
+            # so we dont have proper validation, no protection from overfitting.
             x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all)
             # kn.create_model()
             # kn.compile()
@@ -460,7 +352,7 @@ class Futron:
 
         # output probs
         print("predict")
-        ypred = self.model.model.predict(z)
+        ypred = self.model.model.predict([z])
         print("ypred")
         print(ypred)  # [layer][row])
 
@@ -484,24 +376,254 @@ class Futron:
 
 
 
-        # train model
-        # self.model
 
-        self.save()
 
-    def sample(self, batch_size):
-        rb= self.storage.srandbatch(batch_size)
-        res = [(rec[0],rec[2]) for rec in rb]
-        return res
 
-    def load_model(self):
-        #model = TheModelClass(*args, **kwargs)
-        #model.load_state_dict(torch.load(PATH))
-        #model.eval()
-        pass
+class ContextFreePompredictor:
+    example_obs = None
+
+    def __init__(self):
+        self.count = 0
+        self.env_mem = EnvMem()
+
+        x_all, y_all = self.fetch_batch()
+        self.model = contextfree_pompredictor_deep_net_keras_1('contextfree_pompredictor.keras')
+        self.model.input_shapes = [ (x_all.shape[1], x_all.shape[2], x_all.shape[3],), ]
+        self.model.load_or_init()
+        print(self.model.model.summary())
 
     def predict(self, obs):
-        return self.example_obs
+        obs=np.expand_dims(obs, axis=0)
+        return self.model.model.predict([obs,])
+
+    # -- before this point: using
+
+    # -- after this point: training
+
+    # convert from (regular python) arrays, to numpy arrays
+    def mems_to_stack(self,mems):
+        x = []
+        y = []
+        for m in mems:
+
+            # input vector
+            x.append(np.concatenate(m[0], axis=3))
+
+            # output vector
+            outs=[]
+            for out in m[1]:
+                outs.append( out[:,:,8:12] ) # flames, bombs, bomb_blast_strength, bomb_life
+            y_fused = np.concatenate(outs, axis=1)
+            #y_fused = np.expand_dims(y_fused, axis=2)
+            y.append(np.expand_dims(y_fused, 0))
+
+        x_stack = np.concatenate(x, axis=0)
+        y_stack = np.concatenate(y, axis=0)
+        return x_stack, y_stack
+
+
+
+    def fetch_batch(self):
+        # fetch samples
+        batch_size=32
+        mems_raw = self.env_mem.sample(batch_size)
+        mems = [(rec[0],rec[2]) for rec in mems_raw]
+        if mems==[]: print("no memories"); return
+
+        mems_stack_in, mems_stack_out  = self.mems_to_stack(mems)
+        #print( mems_stack_in.shape, mems_stack_out.shape)
+        return mems_stack_in, mems_stack_out
+
+
+    def train_step(self):
+        import numpy
+        import random
+
+        print(self.model.model.summary())
+
+        print("TRAINUP")
+        for iter in range(0,20):
+            print ('*** Itern ',iter)
+            x_all, y_all = self.fetch_batch()
+
+            # notice we are not keeping ANY samples out of training.
+            # so we dont have proper validation, no protection from overfitting.
+            x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all)
+            # kn.create_model()
+            # kn.compile()
+            self.model.fit(x_train, y_train, x_test, y_test)
+            self.model.eval(x_test, y_test)
+
+        print("SAVING")
+        self.model.save()
+
+        z=None
+        tries=0
+        while z is None:
+            ind = random.randint(0, len(x_test)-1)
+            if np.sum( y_test[ind] ) or tries>10:
+                z = numpy.expand_dims(x_test[ind], 0)
+                zy = numpy.expand_dims(y_test[ind], 0)
+            tries+=1
+
+        layer = 0
+        row = 9
+        # print("z")
+        # z[layer][row][3]=0.654321
+        # print(z[layer][row])
+
+        # output probs
+        print("predict")
+        ypred = self.model.model.predict([z,],)
+        print("ypred")
+        print(ypred)  # [layer][row])
+
+        row_labels = ['Fog', 'SELF', 'ENEMY', 'ALLY',
+                      'Wood', 'Rigid', 'Kick', 'ExtraBomb',
+                      'Flames', 'Bomb',
+                      'bomb_blast_strength', 'bomb_life', 'AUX']
+
+        for row in range(0,FUTRON_LAYERS_OUT): #range(0, 13):
+            print('----------------------------')
+            np.set_printoptions(precision=2)
+
+            print(" ROW :", row_labels[row+8])
+            print("Raw predicted")
+            with np.printoptions(precision=2, suppress=True):
+                print(ypred[ 0, :, :, row])
+                print("Round predicted")
+                print(np.round(ypred[ 0, :, :, row]))
+                print("Actual")
+                print(zy[ 0, :, :, row])  # [layer][row])
+
+
+
+
+
+class ContextualPompredictor:
+    example_obs = None
+
+    def __init__(self):
+        self.count = 0
+        self.env_mem = EnvMem()
+        x_all, y_all = self.fetch_batch()
+        self.model = futron_deep_net_keras_1('contextual_pompredictor.keras')
+        self.model.input_shapes = [ (x_all.shape[1], x_all.shape[2], x_all.shape[3],),]
+        self.model.load_or_init()
+        print(self.model.model.summary())
+
+    def predict(self, obs):
+        obs=np.expand_dims(obs, axis=0)
+        return self.model.model.predict([obs,],)
+
+    # -- before this point: using memtron
+
+    # -- after this point: training memtron
+
+
+
+    # convert from (regular python) arrays, to numpy arrays
+    def mems_to_stack(self,mems):
+        x = []
+        y = []
+        for m in mems:
+
+            # input vector
+            x.append(np.concatenate(m[0], axis=3))
+
+            # output vector
+            outs=[]
+            for out in m[1]:
+                outs.append( out[:,:,8:12] ) # flames, bombs, bomb_blast_strength, bomb_life
+            y_fused = np.concatenate(outs, axis=1)
+            #y_fused = np.expand_dims(y_fused, axis=2)
+            y.append(np.expand_dims(y_fused, 0))
+
+        x_stack = np.concatenate(x, axis=0)
+        y_stack = np.concatenate(y, axis=0)
+        return x_stack, y_stack
+
+
+
+    def fetch_batch(self):
+        # fetch samples
+        batch_size=32
+        mems_raw = self.env_mem.sample(batch_size)
+        mems = [(rec[0],rec[2]) for rec in mems_raw]
+        if mems==[]: print("no memories"); return
+
+        mems_stack_in, mems_stack_out  = self.mems_to_stack(mems)
+        #print( mems_stack_in.shape, mems_stack_out.shape)
+        return mems_stack_in, mems_stack_out
+
+
+    def train_step(self):
+        import numpy
+        import random
+
+        print(self.model.model.summary())
+
+        print("TRAINUP")
+        for iter in range(0,20):
+            print ('*** Itern ',iter)
+            x_all, y_all = self.fetch_batch()
+
+            # notice we are not keeping ANY samples out of training.
+            # so we dont have proper validation, no protection from overfitting.
+            x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all)
+            # kn.create_model()
+            # kn.compile()
+            self.model.fit(x_train, y_train, x_test, y_test)
+            self.model.eval(x_test, y_test)
+
+        print("SAVING")
+        self.model.save()
+
+        z=None
+        tries=0
+        while z is None:
+            ind = random.randint(0, len(x_test)-1)
+            if np.sum( y_test[ind] ) or tries>10:
+                z = numpy.expand_dims(x_test[ind], 0)
+                zy = numpy.expand_dims(y_test[ind], 0)
+            tries+=1
+
+        layer = 0
+        row = 9
+        # print("z")
+        # z[layer][row][3]=0.654321
+        # print(z[layer][row])
+
+        # output probs
+        print("predict")
+        ypred = self.model.model.predict([z],)
+        print("ypred")
+        print(ypred)  # [layer][row])
+
+        row_labels = ['Fog', 'SELF', 'ENEMY', 'ALLY',
+                      'Wood', 'Rigid', 'Kick', 'ExtraBomb',
+                      'Flames', 'Bomb',
+                      'bomb_blast_strength', 'bomb_life', 'AUX']
+
+        for row in range(0,FUTRON_LAYERS_OUT): #range(0, 13):
+            print('----------------------------')
+            np.set_printoptions(precision=2)
+
+            print(" ROW :", row_labels[row+8])
+            print("Raw predicted")
+            with np.printoptions(precision=2, suppress=True):
+                print(ypred[ 0, :, :, row])
+                print("Round predicted")
+                print(np.round(ypred[ 0, :, :, row]))
+                print("Actual")
+                print(zy[ 0, :, :, row])  # [layer][row])
+
+
+
+
+
+
+
 
 
 
@@ -510,11 +632,11 @@ class Futron:
 class Rememberator():
     _permamem = None
 
-    def __init__(self, obs):
-        self.reset(obs)
+    def __init__(self, obs_shape):
+        self.reset(obs_shape)
 
-    def reset(self,obs):
-        self._permamem = np.zeros_like(obs)
+    def reset(self,obs_shape):
+        self._permamem = np.zeros(obs_shape)
 
     def get(self):
         return self._permamem
@@ -532,25 +654,44 @@ class Rememberator():
 
 HISTRON = True
 HIST_LEN = 2
-REMEMBERATOR = True
+REMEMBERATOR = False
 FUTRON = True
 FUTRON_PREDICT = False
 
+from gym import spaces
+
+
+# make an env
 class Memtron():
     example_obs = None
     pastron_stack = None   # Pastron stack
+    prev_obs=None
 
-    def __init__(self,example_obs):
+    def __init__(self, obs_in_shape):
+        '''
+        self.action_space = self.inner_env.action_space
+        #self.observation_space = self.inner_env.observation_space
+        self.observation_space = spaces.Box(0,1,[11,11,26] ) # hack
+        self.reward_range = self.inner_env.reward_range
+        self.metadata = self.inner_env.metadata
+        '''
+        self.obs_in_shape = obs_in_shape
+
         if HISTRON:
-            self.pastron_stack = [np.zeros_like(example_obs) for i in range(0, HIST_LEN)]
+            self.pastron_stack = []
+            for i in range(0, HIST_LEN):
+                #print(self.obs_in_shape)
+                #pp(self.obs_in_shape)
+                it = np.zeros(self.obs_in_shape)
+                self.pastron_stack.append(it)
+
         if REMEMBERATOR:
-            self.rememberator = Rememberator(example_obs)
+            self.rememberator = Rememberator(self.obs_in_shape)
         if FUTRON:
-            self.futron = Futron()
-        self.example_obs=example_obs
+            self.futron = Futron(self.obs_in_shape)
 
 
-    def memerate(self, obs):
+    def _memerate(self, obs):
         if REMEMBERATOR:
             # self._fullboard_permamem.remember(obs)  #
             # at first: just add the rigids.
@@ -568,47 +709,78 @@ class Memtron():
         else:
             stack.append(self.obs)
 
+
         if REMEMBERATOR:
             stack.append(self.rememberator.get())
 
+
         if FUTRON and FUTRON_PREDICT:
             # futron inputs: rememberator
-            futron_stacked_obs = obs_npstack_fuse(stack)
+            futron_stacked_obs = obs_arraystack_fuse(stack)
             future = self.futron.predict(futron_stacked_obs)
             stack.append(future)
 
 
         stacked_obs = obs_arraystack_fuse(stack)
-        return stacked_obs, _prev_last_obs
+        return stacked_obs #, _prev_last_obs
 
 
-    def episode_reset(self):
+
+    def _episode_reset(self):
         if HISTRON:
-            self._last_obs = [np.zeros_like(self.example_obs) for i in range(0, HIST_LEN)]
+            self._last_obs = [np.zeros(self.obs_in_shape) for i in range(0, HIST_LEN)]
 
         if REMEMBERATOR:
-            self.rememberator.reset(self.example_obs)
+            self.rememberator.reset(self.obs_in_shape)
 
         if FUTRON:
             sample = self.futron.sample(1)
 
 
-    def remember_transition(self,prev_obs,action,obs,r,done):
+    def _remember_transition(self,prev_obs,action,obs,r,done,glob_obs):
         if FUTRON:
-            self.futron.store(prev_obs, action, obs, r, done)
+            self.futron.env_mem.store(prev_obs, action, obs, r, done, glob_obs)
 
         #   could do multistep prediction
-        # actionreward_time_machine = train_predictor(action, self._prev_last_obs -> obs, reward)
+        # action reward_time_machine = train_predictor(action, self._prev_last_obs -> obs, reward)
 
 
 
+class MemtronEnv(Memtron):
+    action_space=None
+    inner_env=None
+    observation_space=None
+    reward_range=None
+    metadata=None
 
+    def __init__(self, inner_env, obs_out_shape=None):
+        super().__init__( obs_out_shape )
+        self.inner_inv = inner_env
+        self.action_space = self.inner_env.action_space
+        #self.observation_space = self.inner_env.observation_space
+        self.observation_space = spaces.Box(0,1,[11,11,26] ) # hack
+        self.reward_range = self.inner_env.reward_range
+        self.metadata = self.inner_env.metadata
+
+
+    def reset(self):
+        self._episode_reset()
+        obs = self.inner_env.reset()
+        return self._memerate(obs)
+
+
+    def step(self, action):
+        agent_obs, terminal, agent_reward, info = self.inner_env.step(action)
+        # agent_obs is not featurized..
+        self._remember_transition( self.prev_obs, action, agent_obs, agent_reward, terminal )
+        ret =  self._memerate(agent_obs)
+        # does it get reset if terminal=True?
+        if terminal: self._episode_reset()
+        return ret
 
 import sys
 
 if __name__ == "__main__":
     print("MAIN")
     futron = Futron()
-
-    # this is silly
     futron.train_step()

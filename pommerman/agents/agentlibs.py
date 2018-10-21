@@ -85,6 +85,9 @@ def dict_nps_to_json(a):
 
 
 
+
+
+
 class ObsTransformer(object):
     @staticmethod
     def featurize_full(obs):
@@ -140,6 +143,7 @@ class ObsTransformer(object):
         f = open('fullobs.pkl', 'rb')
         res = pickle.load(f)
         f.close()
+        res['step_count']=1
         return res
 
     @staticmethod
@@ -165,13 +169,13 @@ class ObsTransformer(object):
         vis=layer['visible']
 
         bomb_blast_strength_board = allboards['bomb_blast_strength']/2.0
-
         bomb_life_empty = (allboards['bomb_life']>0).astype(int)
         bomb_life_board = bomb_life_empty * (1.0 - (allboards['bomb_life']/10.0))
 
-        with np.printoptions(precision=2, suppress=True):
-            print(bomb_life_board)
-            print(bomb_blast_strength_board)
+        #with np.printoptions(precision=2, suppress=True):
+        #    print(bomb_life_board)
+        #    print(bomb_blast_strength_board)
+
         # values like blast and life: (-1=unknown,0=min,1=max)
         # binary: (-1=no,0=unknown,1=yes)
 
@@ -180,20 +184,11 @@ class ObsTransformer(object):
             return el.astype(int) #  vis * ( (el.astype(int)*2)-1 )
 
         # agents -- this one makes no sense
-        ll = board == constants.Item.AgentDummy.value
-        layer['AgentDummy'] = convrt(ll)
-
-        ll = board == constants.Item.Agent0.value
-        layer['Agent' + str(constants.Item.Agent0.value)] = ll.astype(int)
-
-        ll = board == constants.Item.Agent1.value
-        layer['Agent' + str(constants.Item.Agent1.value)] = ll.astype(int)
-
-        ll = board == constants.Item.Agent2.value
-        layer['Agent' + str(constants.Item.Agent2.value)] = ll.astype(int)
-
-        ll = board == constants.Item.Agent3.value
-        layer['Agent' + str(constants.Item.Agent3.value)] = ll.astype(int)
+        ll = board == constants.Item.AgentDummy.value; layer['AgentDummy'] = convrt(ll)
+        ll = board == constants.Item.Agent0.value; layer['Agent' + str(constants.Item.Agent0.value)] = ll.astype(int)
+        ll = board == constants.Item.Agent1.value; layer['Agent' + str(constants.Item.Agent1.value)] = ll.astype(int)
+        ll = board == constants.Item.Agent2.value; layer['Agent' + str(constants.Item.Agent2.value)] = ll.astype(int)
+        ll = board == constants.Item.Agent3.value; layer['Agent' + str(constants.Item.Agent3.value)] = ll.astype(int)
 
         layer['ENEMY'] = np.zeros_like(board, dtype=np.int64)
         #print(full_obs['enemies'])
@@ -214,14 +209,9 @@ class ObsTransformer(object):
             layer['ALLY'] += layer['Agent' + str(full_obs['teammate'].value)]
 
         # basics
-        ll = board == constants.Item.Passage.value
-        layer['Passage'] = convrt(ll)
-
-        ll = board == constants.Item.Wood.value
-        layer['Wood'] = convrt(ll)
-
-        ll = board == constants.Item.Rigid.value
-        layer['Rigid'] = convrt(ll)
+        ll = board == constants.Item.Passage.value; layer['Passage'] = convrt(ll)
+        ll = board == constants.Item.Wood.value; layer['Wood'] = convrt(ll)
+        ll = board == constants.Item.Rigid.value; layer['Rigid'] = convrt(ll)
 
         # should it have bomb?
 
@@ -236,26 +226,54 @@ class ObsTransformer(object):
         layer['bomb_blast_strength'] = bomb_blast_strength_board
         layer['bomb_life'] = bomb_life_board
 
-        ll = board == constants.Item.Flames.value
-        layer['Flames'] = convrt(ll)
+        ll = board == constants.Item.Flames.value; layer['Flames'] = convrt(ll)
 
         # powerup
-        ll = board == constants.Item.Kick.value
-        layer['Kick'] = convrt(ll)
+        ll = board == constants.Item.Kick.value; layer['power_kick'] = convrt(ll)
 
-        ll = board == constants.Item.ExtraBomb.value
-        layer['ExtraBomb'] = convrt(ll)
-        ll = board == constants.Item.IncrRange.value
-        layer['IncrRange'] = convrt(ll)
-        layer['NONKICK_POWER'] = convrt(layer['ExtraBomb'] + layer['IncrRange'])
+        ll = board == constants.Item.ExtraBomb.value;layer['power_ExtraBomb'] = convrt(ll)
+        ll = board == constants.Item.IncrRange.value; layer['power_IncrRange'] = convrt(ll)
+        layer['power_nonkick'] = convrt(layer['power_ExtraBomb'] + layer['power_IncrRange'])
 
-        # aux layer special values
+        # dedicated layers for state
+        layer['aux__can_kick']= np.full_like(board,dtype=np.int64, fill_value=int(full_obs['can_kick']) )
+        layer['aux__blast_strength']= np.full_like(board,dtype=np.int64, fill_value=full_obs['blast_strength']/4.0 ) # 0 to
+        layer['aux__ammo']= np.full_like(board,dtype=np.int64, fill_value=full_obs['ammo']/10.0 ) # 0 to 10
+        layer['aux__x']= np.full_like(board,dtype=np.int64, fill_value=full_obs['position'][0]/10.0 ) # 0 to 10
+        layer['aux__y']= np.full_like(board,dtype=np.int64, fill_value=full_obs['position'][1]/10.0 ) # 0 to 10
+        layer['aux__steps_full']= np.full_like(board,dtype=np.int64, fill_value=full_obs['step_count']/800.0 ) # 0 to 10
+        layer['aux__steps_chunk25']= np.full_like(board,dtype=np.int64, fill_value=(full_obs['step_count']//25.0)/32.0 ) # 0 to 10; 32*25 = 800 which is max_steps
+        layer['aux__steps_mod25']= np.full_like(board,dtype=np.int64, fill_value=(full_obs['step_count'] % 25.0)/24.0 ) # 0 to 10
+
+        # Funky aux layer special values -- dont like
+        '''
         layer['AUX'] = np.zeros_like(board, dtype=np.int64)
         layer['AUX'][0][0] = full_obs['ammo']
         layer['AUX'][1][0] = full_obs['can_kick']
         layer['AUX'][2][0] = full_obs['blast_strength']
         layer['AUX'][3][0] = full_obs['position'][0]
         layer['AUX'][4][0] = full_obs['position'][1]
+        '''
+        return layer
+
+    @staticmethod
+    def layerize_board(layer):
+
+        finals = ['Fog', 'SELF',  'ENEMY', 'ALLY',
+                  'Wood', 'Rigid', 'power_kick', 'power_nonkick',
+                  'Flames', 'Bomb',
+                  'bomb_blast_strength','bomb_life',
+                  'aux__can_kick','aux__blast_strength','aux__ammo', 'aux__x', 'aux__y',
+                  'aux__steps_full','aux__steps_chunk25','aux__steps_mod25']
+
+
+        # start with first layer...
+        firstlayer = finals.pop(0)
+        res =np.expand_dims(layer[firstlayer],axis=0)
+        for ff in finals:
+            res = np.concatenate( (res,  np.expand_dims(layer[ff],axis=0)),axis=0 )
+        return res
+
 
         # alive?
 
@@ -272,11 +290,7 @@ class ObsTransformer(object):
         # Alive: list of ids
 
 
-        return layer
 
-
-    @staticmethod
-    def layerize_board(layer):
 
         # -- grid stats
         # Board
@@ -301,21 +315,6 @@ class ObsTransformer(object):
         # Alive: [10,11,12,13]
 
         #print(layer)
-
-        # plus NAV
-        finals = ['SELF',  'ENEMY', 'ALLY',
-                  'Wood', 'Rigid', 'Kick', 'ExtraBomb',
-                  'Flames', 'Bomb',
-                  'bomb_blast_strength','bomb_life', 'AUX' ]
-
-        # start with first layer...
-        res =np.expand_dims(layer['Fog'],axis=0)
-        #print(res)
-
-        for ff in finals:
-            res = np.concatenate( (res,  np.expand_dims(layer[ff],axis=0)),axis=0 )
-            #print(res)
-        return res
 
 
 
@@ -378,11 +377,14 @@ class ObsTransformer(object):
 
     @staticmethod
     def obs_space_shape():
-        # transform sample data, to get shape.
-        # seems weird but easier/more agile than trying to figure out the shape otherwise.
-        sample_obs = ObsTransformer.load_obs()
-        res = obs_preproc_strategy(sample_obs,strat='board_3d')
+        res = ObsTransformer.obs_example()
         return res.shape
+
+    @staticmethod
+    def obs_example():
+        sample_obs = ObsTransformer.load_obs()
+        res = ObsTransformer.obs_preproc_strategy(sample_obs,strat='board_3d')
+        return res
 
 
     @staticmethod
@@ -405,7 +407,7 @@ class ObsTransformer(object):
         # seems weird but easier/more agile than trying to figure out the shape otherwise.
         sample_obs = ObsTransformer.load_obs()
         res = ObsTransformer.obs_preproc_strategy(sample_obs,strat="board_3d")
-        space = spaces.Box(low=0,high=10,shape=res.shape)
+        space = spaces.Box(low=0.0,high=1.0,shape=res.shape)
         return space
 
     @staticmethod

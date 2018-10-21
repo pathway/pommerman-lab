@@ -18,6 +18,7 @@ import random
 import timeit
 import time
 
+import subprocess
 
 import argparse
 import docker
@@ -41,6 +42,8 @@ client = docker.from_env()
 
 from pommerman.cli.cliutil import *
 
+
+import pommerman.timetron
 
 import hashlib
 def file_hash(fn):
@@ -143,13 +146,23 @@ def main():
 
     from baselines.common.vec_env.vec_frame_stack import VecFrameStack
 
+    # does MemTron go here instead?
     env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
 
     #env = DummyVecEnv([lambda: env])  # single-proc if we are rendering
     #env = VecFrameStack(env,2)
 
     log_dir = ss
-    base_env = Monitor(env, log_dir, allow_early_resets=True)
+    env = Monitor(env, log_dir, allow_early_resets=True)
+
+    '''
+    example_obs = ObsTransformer.load_obs()
+    example_obs = ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
+    base_env = pommerman.timetron.MemtronEnv(env,example_obs)
+    '''
+
+    base_env = env
+
     if not args.render and int(args.procs):
         # SubprocVecEnv initialization includes cloudpickling the env and sending that to workers.
         # Note agents are not properly constructed yet.
@@ -213,6 +226,9 @@ def main():
         a._character.start_ammo = int(args.start_ammo)
         a._character.delta_ammo = int(args.delta_ammo)
         #print(a)
+
+    #agents[0].agent_image = 'agent-tf'
+
 
     if args.record_pngs_dir:
         assert not os.path.isdir(args.record_pngs_dir)

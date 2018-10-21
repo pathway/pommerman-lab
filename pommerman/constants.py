@@ -38,7 +38,7 @@ ITEM_COLORS = [[240, 248, 255], [128, 128, 128], [210, 180, 140],
                [255, 153, 51], [241, 196, 15], [141, 137, 124]]
 ITEM_COLORS += [(153, 153, 255), (153, 204, 204), (97, 169, 169), (48, 117, 117)]
 # If using collapsing boards, the step at which the board starts to collapse.
-FIRST_COLLAPSE = 500
+FIRST_COLLAPSE = 20
 MAX_STEPS = 800  ### I CHANGED THIS
 RADIO_VOCAB_SIZE = 8
 RADIO_NUM_WORDS = 2

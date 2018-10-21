@@ -156,6 +156,8 @@ import copy
 
 class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
+    memtron=None
+
     def close(self):
         pass
 
@@ -167,6 +169,9 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
             print(' __ Train mode ______________________________________________________________________ ')
 
+            obs_shape=ObsTransformer.obs_space_shape()
+            memtron_env = MemtronEnv( self.agent.env, obs_shape )
+            self.agent.env = memtron_env
             ep_rewmean = self.agent.inner_agent.learn(log_interval=100000,total_timesteps=max_episode_timesteps*episodes, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
 
             #if ep_rewmean > 0.2:
@@ -183,6 +188,10 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             rq = redislib.redpom_q()
             #self.agent.env.envs[0].env.gym.model._end_if_training_agent_dies=False
             obs = self.agent.env.reset()
+
+            if not self.memtron:
+                self.memtron = Memtron(obs.shape)
+
             step_r=[]
             ep_r=[]
             games=0.0
@@ -190,7 +199,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             res = scoreboard.init()
             total_res = scoreboard.init()
 
-            memtron = Memtron(obs)
+            #memtron = Memtron(obs)
 
             games = 0
             while games <= eval_games:
@@ -198,30 +207,47 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                 # prepare input
                 # last, y = y[-1], y[:-1]
 
-                stacked_obs, _prev_last_obs = memtron.memerate(obs)
                 # ingest this memory, and recall past memories/future predictions
 
                 # agent predicting actions (returning internal states)
-                action, _states = self.agent.inner_agent.predict(stacked_obs)
+
+                _prev_last_obs = copy.deepcopy(obs)
+                obs = self.memtron._memerate(obs)
+                action, _states = self.agent.inner_agent.predict(obs)
+
+                # submit actions to env
                 obs, rewards, dones, info = self.agent.env.step(action)
                 step_r.append(rewards[0])
 
-                memtron.remember_transition(_prev_last_obs, action, obs, rewards[0], dones[0])
+                if hasattr(pomsettings.pomset,'global_obs'): glob_obs= pomsettings.pomset.global_obs
+                else: glob_obs=None
+                self.memtron._remember_transition(_prev_last_obs, action, obs, rewards[0], dones[0], glob_obs)
                 # ingest this transition
 
+                team_mode = 'TEAM'
 
                 if dones[0]:
 
-                    memtron.episode_reset()
+                    #memtron.episode_reset()
                     games +=1
                     ep_r.append(sum(step_r) / float(len(step_r)) )
                     i = info[0]
 
                     alive_ids = i['alive']
                     for my_id in [0,1,2,3]:
-                        if my_id in alive_ids and i['result']== constants.Result.Tie: k='tie'
-                        if my_id in alive_ids and i['result']== constants.Result.Win: k='win'
-                        if my_id not in alive_ids: k='lose'
+
+                        # indiv evaluation
+                        if team_mode=='INDIV':
+                            if my_id in alive_ids and i['result'] == constants.Result.Tie: k = 'tie'
+                            if my_id in alive_ids and i['result'] == constants.Result.Win: k = 'win'
+                            if my_id not in alive_ids: k = 'lose'
+
+                        elif team_mode=='TEAM':
+                            # team evaluation
+                            if i['result']== constants.Result.Tie: k='tie'
+                            elif my_id in info[0]['winners'] and i['result']== constants.Result.Win: k='win'
+                            elif my_id not in info[0]['winners'] and i['result']== constants.Result.Win: k='lose'
+
                         res[my_id][k] = 1
                         ee = self.agent.env # vecenv
                         ee = ee.envs[0] # monitor
@@ -229,7 +255,6 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                         cs = ee._agents[my_id].config_string
                         res[my_id]['config'] = cs
                         total_res[my_id]['config'] = cs
-
 
 
                     if REDIS:
@@ -284,6 +309,7 @@ class Pom_BridgedAgent_StableBaselines_PPO( StableBaselinesBridgedAgent_Pomm):
 
 import os
 
+from .. import timetron
 
 class StableBaselinesAgentFactory(BaseAgent):
     agent_image = 'agent-sbl'
@@ -314,15 +340,16 @@ class StableBaselinesAgentFactory(BaseAgent):
     def featurize(self,states):
         ot = ObsTransformer()
         self._states = ot.obs_preproc_strategy(states,'board_3d')
-
-        if not self.memtron:
-            self.memtron = Memtron(self._states)
-
-        stacked_obs, _prev_last_obs = self.memtron.memerate(self._states)
-        return stacked_obs
+        return self._states
 
     def act(self, states, deterministic=False, action_space=None):
         obs = self.featurize(states)
+
+        if not self.memtron:
+            self.memtron = Memtron(obs.shape)
+
+        obs = self.memtron._memerate(obs)
+        # obs = memtron....
 
         if 0:
             print('ACT self:',self, self.__repr__() ,'PID:',os.getpid())
@@ -357,7 +384,8 @@ class StableBaselinesAgentFactory(BaseAgent):
         # default shapes
         out_width = env.action_space.n
 
-        env.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,39))
+        LEARNER_INPUT_LAYERS = 40
+        env.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,LEARNER_INPUT_LAYERS))
 
 
         #dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]    # dopamine OBSERVATION_SHAPE can be a tuple

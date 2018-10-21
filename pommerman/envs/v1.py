@@ -57,6 +57,15 @@ class Pomme(v0.Pomme):
                 num_agent = board[r][c] - constants.Item.Agent0.value
                 agent = self._agents[num_agent]
                 agent.die()
+                aa_teammate_index, aa_enemy_indexes = self.model.get_ally_enemies_0based( agent )
+
+                # give credits to allies and enemies
+                for aa in self._agents:
+                    if aa.agent_id == aa_teammate_index:
+                        self.model._track_agent_actions_extra[aa.agent_id]['deaths_ally']+=1
+                    elif aa.agent_id in aa_enemy_indexes:
+                        self.model._track_agent_actions_extra[aa.agent_id]['deaths_enemy']+=1
+
             elif utility.position_is_bomb(self._bombs, (r, c)):
                 # Bomb. Remove the bomb.
                 self._bombs = [b for b in self._bombs if b.position != (r, c)]

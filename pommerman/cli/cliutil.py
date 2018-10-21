@@ -7,76 +7,76 @@ from pommerman.agents.agentlibs import *
 
 
 def save_agent(agent,agentlabel):
-    print("Saving agent ",agentlabel)
-    agent.save_model(agentlabel+'/')
+	print("Saving agent ",agentlabel)
+	agent.save_model(agentlabel+'/')
 
 
 def load_agent(agent,agentlabel):
-    #print(ss)
+	#print(ss)
 
-    # make folder, or load agent
-    try:
-        os.mkdir(agentlabel)
-        print("NEW agent ",agentlabel)
-    except FileExistsError:
-        print("Loading agent ",agentlabel)
-        try:
-            agent.restore_model(agentlabel+'/')
-        except:
-            print("FAILED loading agent ",agentlabel)
-    return agent
+	# make folder, or load agent
+	try:
+		os.mkdir(agentlabel)
+		print("NEW agent ",agentlabel)
+	except FileExistsError:
+		print("Loading agent ",agentlabel)
+		try:
+			agent.restore_model(agentlabel+'/')
+		except:
+			print("FAILED loading agent ",agentlabel)
+	return agent
 
 def get_args():
 	parser = argparse.ArgumentParser(description="Playground Flags.")
 	parser.add_argument("--game",
-	                    default="pommerman",
-	                    help="Game to choose.")
+						default="pommerman",
+						help="Game to choose.")
 	parser.add_argument("--procs", default="50", help="Threads")
 	parser.add_argument("--eval_games", default="100", help="Threads")
 	parser.add_argument("--env",
-	                    default="PommeFFACompetition-v0",
-	                    help="Configuration to execute. See env_ids in "
-	                         "configs.py for options.")
+						default="PommeFFACompetition-v0",
+						help="Configuration to execute. See env_ids in "
+							 "configs.py for options.")
 	parser.add_argument("--mode",
-	                    default="EVAL",
-	                    help="EVAL or TRAIN")
+						default="EVAL",
+						help="EVAL or TRAIN")
 	parser.add_argument("--agent_label",
-	                    default="learner-agent-01",
-	                    help="Human label for storing/loading this agent.")
+						default="learner-agent-01",
+						help="Human label for storing/loading this agent.")
 	parser.add_argument("--lr", default=0.0001, help="Learning Rate")
 	parser.add_argument("--rewards", default='std', help="Rewards system")
 
 	parser.add_argument("--agents",
-	                    default="tensorforce::ppo,test::agents.SimpleAgent,"
-	                            "test::agents.SimpleAgent,test::agents.SimpleAgent",
-	                    help="Comma delineated list of agent types and docker "
-	                         "locations to run the agents.")
+						default="tensorforce::ppo,test::agents.SimpleAgent,"
+								"test::agents.SimpleAgent,test::agents.SimpleAgent",
+						help="Comma delineated list of agent types and docker "
+							 "locations to run the agents.")
 	parser.add_argument("--agent_layout",default='standard',help='Agent layout: standard, random, shuffle_corners')
 	parser.add_argument("--agent_breath",default=True,help='Give agents breathing room at start?')
 	parser.add_argument("--agent_passage",default=False,help='Give agents wooden passages?')
 	parser.add_argument("--agent_env_vars",
-	                    help="Comma delineated list of agent environment vars "
-	                         "to pass to Docker. This is only for the Docker Agent."
-	                         " An example is '0:foo=bar:baz=lar,3:foo=lam', which "
-	                         "would send two arguments to Docker Agent 0 and one to"
-	                         " Docker Agent 3.",
-	                    default="")
+						help="Comma delineated list of agent environment vars "
+							 "to pass to Docker. This is only for the Docker Agent."
+							 " An example is '0:foo=bar:baz=lar,3:foo=lam', which "
+							 "would send two arguments to Docker Agent 0 and one to"
+							 " Docker Agent 3.",
+						default="")
 	parser.add_argument("--record_pngs_dir",
-	                    default=None,
-	                    help="Directory to record the PNGs of the game. "
-	                         "Doesn't record if None.")
+						default=None,
+						help="Directory to record the PNGs of the game. "
+							 "Doesn't record if None.")
 	parser.add_argument("--record_json_dir",
-	                    default=None,
-	                    help="Directory to record the JSON representations of "
-	                         "the game. Doesn't record if None.")
+						default=None,
+						help="Directory to record the JSON representations of "
+							 "the game. Doesn't record if None.")
 	parser.add_argument("--render",
-	                    default=False,
-	                    action='store_true',
-	                    help="Whether to render or not. Defaults to False.")
+						default=False,
+						action='store_true',
+						help="Whether to render or not. Defaults to False.")
 	parser.add_argument("--game_state_file",
-	                    default=None,
-	                    help="File from which to load game state. Defaults to "
-	                         "None.")
+						default=None,
+						help="File from which to load game state. Defaults to "
+							 "None.")
 	parser.add_argument("--nep_per_loop", default=10, help="Num episodes per loop, default 10.")
 	parser.add_argument("--loops", default=10, help="Num loops, default 10.")
 
@@ -105,7 +105,7 @@ def get_args():
 	parser.add_argument("--shuffle_agents", default=False, help="Shuffle agent order")
 
 	parser.add_argument("--rllibconfig",
-	                    help="")
+						help="")
 
 	# from rllib
 	parser.add_argument(
@@ -131,7 +131,7 @@ def get_args():
 	parser.add_argument(
 		"-f", "--config-file", default=None, type=str,
 		help="If specified, use config options from this file. Note that this "
-		     "overrides any trial-specific options set via flags above.")
+			 "overrides any trial-specific options set via flags above.")
 	parser.add_argument("--scheduler", default="FIFO", type=str,)
 	parser.add_argument("--scheduler_config", default="{}", type = json.loads,)
 
@@ -145,134 +145,166 @@ def get_args():
 
 
 def clean_up_agents(agents):
-    """Stops all agents"""
-    return [agent.shutdown() for agent in agents]
+	"""Stops all agents"""
+	return [agent.shutdown() for agent in agents]
 
+
+# Turns MULTIAGENT ENV into SINGLE AGENT ENV
+# Assumes agent numbered self.gym.training_agent is the only one training :(
 
 class WrappedEnv(OpenAIGym):
-    def __init__(self, gym, visualize=False):
-        self.gym = gym
-        self.visualize = visualize
+	def __init__(self, gym, visualize=False):
+		self.gym = gym
+		self.visualize = visualize
 
-        self.action_space = self.gym.action_space               # TODO: return only single space
-        # self.observation_space = self.gym.observation_space     # TODO: return only single space
+		self.action_space = self.gym.action_space               # TODO: return only single space
+		# self.observation_space = self.gym.observation_space     # TODO: return only single space
 
-        self.observation_space = ObsTransformer.obs_space_shape_detailed()
+		self.observation_space = ObsTransformer.obs_space_shape_detailed()
 
-        self.reward_range = self.gym.reward_range               # TODO: return only single space
-        self.metadata = self.gym.metadata               # TODO: return only single space
-        self.spec = self.gym.spec                           # TODO: return only single space
+		self.reward_range = self.gym.reward_range               # TODO: return only single space
+		self.metadata = self.gym.metadata               # TODO: return only single space
+		self.spec = self.gym.spec                           # TODO: return only single space
 
-    def execute(self, actions):
-        if self.visualize:
-            self.gym.render()
+	def execute(self, actions):
+		if self.visualize:
+			self.gym.render()
 
-        obs = self.gym.get_observations()
-        all_actions = self.gym.act(obs)
-        all_actions.insert(self.gym.training_agent, actions)
-        state, reward, terminal, _ = self.gym.step(all_actions)
-        agent_state = self.gym.featurize(state[self.gym.training_agent])
-        agent_reward = reward[self.gym.training_agent]
-        return agent_state, terminal, agent_reward
+		obs = self.gym.get_observations()
+		all_actions = self.gym.act(obs)
+		all_actions.insert(self.gym.training_agent, actions)
+		state, reward, terminal, info = self.gym.step(all_actions)
+		agent_state = self.gym.featurize(state[self.gym.training_agent])
 
-    def reset(self):
-        obs = self.gym.reset()
-        agent_obs = self.gym.featurize(obs[self.gym.training_agent]) # CHANGED from 3
-        return agent_obs
+		# reward for specific agent is determined here.
+		# INSERT team reward
+		# 1) determine who is in our team
+		# 2) get reward for all team members
+		# 3) aggregate team reward
+		# 4) balance individual + team reward
+		agent_reward_indiv = reward[self.gym.training_agent]
+
+		team02_avg_rewards = (reward[0] + reward[2]) / 2.0
+		team13_avg_rewards = (reward[1] + reward[3]) / 2.0
+
+		# TODO: this must be set somewhere else
+		selfish_factor = 0.5	# 1.0=fully selfish, 0.0=fully team
+
+		if self.gym.training_agent in [0,2]: my_team_avg_reward = team02_avg_rewards
+		elif self.gym.training_agent in [1,3]: my_team_avg_reward = team13_avg_rewards
+		else: die("bad")
+
+		agent_reward = (selfish_factor*agent_reward_indiv) + ((1.0-selfish_factor)*my_team_avg_reward)
+
+		return agent_state, terminal, agent_reward, info
 
 
+
+	def reset(self):
+		obs = self.gym.reset()
+		agent_obs = self.gym.featurize(obs[self.gym.training_agent]) # CHANGED from 3
+		return agent_obs
+
+
+
+from .. import pomsettings
 
 class TransformedEnv(WrappedEnv):
 
-    def _transform_obs(self,obs):
-        #print(type(obs))
+	def _transform_obs(self,obs):
+		#print(type(obs))
 
-        if type(obs)==list:
-            #print(obs[0]['position'])
-            #print(obs[0]['board'])
-            pass
-        else:
-            #print(obs)
-            pass
+		if type(obs)==list:
+			#print(obs[0]['position'])
+			#print(obs[0]['board'])
+			pass
+		else:
+			#print(obs)
+			pass
 
-        #sys.exit()
-        return obs
+		#sys.exit()
+		return obs
 
-    def _transform_actions(self,actions):
-        return actions
+	def _transform_actions(self,actions):
+		return actions
 
-    def _transform_rewards(self,rewards):
-        #r = [ rr * -1 for rr in rewards]
-        r = rewards
-        return r
-
-
-    def step(self,action):  # single-agent step
-        agent_state, terminal, agent_reward, info = self.execute(action)
-
-        state = ObsTransformer.featurize_partial(agent_state)
-        state = state['allboards']
-
-        return state, agent_reward, terminal,  info
-
-    def _step(self,all_actions): # inner step with ALL actions, obs, rewards
-        txactions= self._transform_actions(all_actions)
-        state, reward, terminal, info = self.gym.step(txactions)
-        return state, reward, terminal, info
-
-    # used by tensorforce. here, actions are training_agent actions.
-    # actions from non-learners come from self.gym.act
-    def execute(self, actions):
-        if self.visualize:
-            self.gym.render()
-
-        obs = self.gym.get_observations()
-        #print(' --- obs ------')
-        #print(obs)
-
-        # note this is global transformation, if we want per-agent transform that
-        # would be needed on the agent itself
-        txobs = self._transform_obs(obs)
-
-        # get actions from non-learners
-        all_actions = self.gym.act(txobs)
-        # add learner action
-        all_actions.insert(self.gym.training_agent, actions)
-
-        # wrap gym env step
-        state, reward, terminal, info = self._step(all_actions)
-
-        # this assumes only 1 agent is learning at a time
-        #agent_state = self.gym.featurize(state[self.gym.training_agent])
-        agent_state = state[self.gym.training_agent]
-
-        #state = ObsTransformer.featurize_partial(agent_state)
-        #state = state['allboards']
+	def _transform_rewards(self,rewards):
+		#r = [ rr * -1 for rr in rewards]
+		r = rewards
+		return r
 
 
-        # transform entire reward vector
-        txreward = self._transform_rewards(reward)
+	def step(self,action):  # single-agent step
+		agent_state, terminal, agent_reward, info = self.execute(action)
 
-        if 0:
-            print('agent: ',self.gym.training_agent)
-            print('reward: ',reward,type(reward))
-            print('txreward: ',txreward,type(txreward))
-            print('agent_reward = txreward[self.gym.training_agent]: ',txreward[self.gym.training_agent])
+		# this ObsTransformer is also an env filter...
+		state = ObsTransformer.featurize_partial(agent_state)
+		state = state['allboards']
 
-        agent_reward = txreward[self.gym.training_agent]
+		return state, agent_reward, terminal,  info
 
-        return agent_state, terminal, agent_reward, info
+	def _step(self,all_actions): # inner step with ALL actions, obs, rewards
+		txactions= self._transform_actions(all_actions)
+		state, reward, terminal, info = self.gym.step(txactions)
+		return state, reward, terminal, info
+
+	# used by tensorforce. here, actions are training_agent actions.
+	# actions from non-learners come from self.gym.act
+	def execute(self, actions):
+		if self.visualize:
+			self.gym.render()
+
+		obs = self.gym.get_observations()
+
+		global_obs = self.gym.observations_complete
+		pomsettings.pomset.global_obs = global_obs
+
+		#print(' --- obs ------')
+		#print(obs)
+
+		# note this is global transformation, if we want per-agent transform that
+		# would be needed on the agent itself
+		txobs = self._transform_obs(obs)
+
+		# get actions from non-learners
+		all_actions = self.gym.act(txobs)
+		# add learner action
+		all_actions.insert(self.gym.training_agent, actions)
+
+		# wrap gym env step
+		state, reward, terminal, info = self._step(all_actions)
+
+		# this assumes only 1 agent is learning at a time
+		#agent_state = self.gym.featurize(state[self.gym.training_agent])
+		agent_state = state[self.gym.training_agent]
+
+		#state = ObsTransformer.featurize_partial(agent_state)
+		#state = state['allboards']
+
+
+		# transform entire reward vector
+		txreward = self._transform_rewards(reward)
+
+		if 0:
+			print('agent: ',self.gym.training_agent)
+			print('reward: ',reward,type(reward))
+			print('txreward: ',txreward,type(txreward))
+			print('agent_reward = txreward[self.gym.training_agent]: ',txreward[self.gym.training_agent])
+
+		agent_reward = txreward[self.gym.training_agent]
+
+		return agent_state, terminal, agent_reward, info
 
 
 
-    def reset(self):
-        obs = self.gym.reset()
-        agent_obs = obs[self.gym.training_agent]
-        obs = ObsTransformer.featurize_partial(agent_obs)
-        obs = obs['allboards']
+	def reset(self):
+		obs = self.gym.reset()
+		agent_obs = obs[self.gym.training_agent]
+		obs = ObsTransformer.featurize_partial(agent_obs)
+		obs = obs['allboards']
 
-        #agent_obs = self.gym.featurize(obs[self.gym.training_agent])
-        #txobs = self._transform_obs(agent_obs)
+		#agent_obs = self.gym.featurize(obs[self.gym.training_agent])
+		#txobs = self._transform_obs(agent_obs)
 
 		# TODO: why was this index 3?
-        return obs
+		return obs

@@ -138,7 +138,10 @@ def make_board(size, num_rigid=0, num_wood=0):
             agent_final_coords=[None]*4 # final coordinates by agent num
             agent_order = list(agent_val_index.keys())
             #print('agent_order:',agent_order)
-            random.shuffle(agent_order)
+
+            rot = random.randint(0,3)
+            for i in range(0,rot): agent_order.append( agent_order.pop(0) )
+
             agent_order.index(0) # which order is agent0?
 
             for idx,oo in enumerate(agent_order):
@@ -431,6 +434,15 @@ def get_direction(position, next_position):
             return constants.Action.Up
     raise constants.InvalidAction(
         "We did not receive a valid position transition.")
+
+def get_direction_opposite(dir):
+    if dir==constants.Action.Right: return constants.Action.Left
+    if dir==constants.Action.Left: return constants.Action.Right
+    if dir==constants.Action.Up: return constants.Action.Down
+    if dir==constants.Action.Down: return constants.Action.Up
+    return constants.Action.Stop
+
+
 
 
 def get_next_position(position, direction):

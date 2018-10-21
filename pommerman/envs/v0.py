@@ -178,10 +178,23 @@ class Pomme(gym.Env):
             self._board, self._agents, self._bombs,
             self._is_partially_observable, self._agent_view_size,
             self._game_type, self._env)
+
+        for obs in self.observations:
+            obs['step_count'] = self._step_count
+
+        self.observations_complete = self.model.get_observations_complete(
+            self._board, self._agents, self._bombs,
+            10, True,
+            self._game_type, self._env)
+
         return self.observations
 
-    def _get_rewards(self):
-        return self.model.get_rewards(self._agents, self._game_type,
+    def _get_rewards_standard(self):
+        return self.model.get_rewards_standard(self._agents, self._game_type,
+                                      self._step_count, self._max_steps)
+
+    def _get_rewards_shaped(self):
+        return self.model.get_rewards_shaped(self._agents, self._game_type,
                                       self._step_count, self._max_steps)
 
     def _get_done(self):
@@ -261,19 +274,24 @@ class Pomme(gym.Env):
                 bd=0.0
 
         obs = self.get_observations()
-        reward = self._get_rewards()
-        info = self._get_info(done, reward)
+        standard_reward = self._get_rewards_standard()
+
+        # strangely, get_info depends on exact reward values.
+        # so we need to submit standard_reward here
+        info = self._get_info(done, standard_reward)
         if done:
             #print("REWARD:",reward,self._step_count)
             pass
 
+        shaped_reward = self._get_rewards_shaped()
+
         if done:
             # Callback to let the agents know that the game has ended.
             for agent in self._agents:
-                agent.episode_end(reward[agent.agent_id])
+                agent.episode_end(shaped_reward[agent.agent_id])
 
         self._step_count += 1
-        return obs, reward, done, info
+        return obs, shaped_reward, done, info
 
     def render(self,
                mode=None,

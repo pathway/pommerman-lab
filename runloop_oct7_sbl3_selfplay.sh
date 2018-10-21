@@ -1,5 +1,3 @@
-
-
 #rew=std
 #rew=murder
 rew=murder-shaped
