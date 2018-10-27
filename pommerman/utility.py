@@ -108,7 +108,10 @@ def make_board(size, num_rigid=0, num_wood=0):
         # Agent0 is in top left. Agent1 is in bottom left.
         # Agent2 is in bottom right. Agent 3 is in top right.
 
-        agent_layout = pomsettings.pomset.args.agent_layout
+        if hasattr(pomsettings.pomset.args,'agent_layout'):
+            agent_layout = pomsettings.pomset.args.agent_layout
+        else:
+            agent_layout = 'standard'
 
         if agent_layout == 'standard':
             board[1, 1] = constants.Item.Agent0.value

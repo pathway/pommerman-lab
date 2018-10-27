@@ -1,0 +1,100 @@
+import numpy as np
+
+
+def softmax(x):
+    """Compute softmax values for each sets of scores in x."""
+    e_x = np.exp(x - np.max(x))
+    return e_x / e_x.sum()
+
+
+def weighted_choice(choices, weights, rand=True):
+    weights=softmax(weights)
+    if not rand:
+        index_max = np.argmax(weights)
+        return choices[index_max]
+
+
+    val = np.random.choice(choices, p=weights)
+    return val
+
+
+
+
+
+import random
+def np_tumbler(input,tmbl, axes=(0,1,) ):
+    tmbl = tmbl % 8
+    if tmbl == 0:
+        pass
+    elif tmbl >= 4:
+        # reflect
+        input = np.flip(input, axis=0)
+        tmbl -= 4
+    if tmbl > 0:
+        input = np.rot90(input, k=tmbl, axes=axes)
+    return input
+
+def np_tumbler_random(input):
+    tmbl = random.randint(0, 8)
+    return np_tumbler(input,tmbl)
+
+def np_tumbler_all_tensor2tensor(tens_in):
+    res = [np_tumbler(input,tmbl) for tmbl in range(0, 8)]
+    return res
+
+def np_tumbler_all_single2array(input):
+    res = [np_tumbler(input,tmbl) for tmbl in range(0, 8)]
+    return res
+
+def np_tumbler_all_array2array(input_array):
+    full_new=[]
+    for row in input_array:
+        # array of 8 tumbles of this single row
+        res = [np_tumbler(row, tmbl) for tmbl in range(0, 8)]
+        full_new += res
+
+    full_new += input_array
+    return full_new
+
+
+def np_tumbler_all_uniq(input):
+    res=[]
+    for tmbl in range(0, 8):
+        nw = np_tumbler(input,tmbl)
+        exists = False
+        print('res:',res)
+        print('nw:',res)
+        for i in res:
+            print('res_i:', i)
+            if i==nw: exists=True
+        if not exists: res.append(nw)
+    return res
+
+
+
+
+# if using vecenvs for parts of the stack, some parts can be 3D and some 4D
+def obs_arraystack_fuse(stack):
+    #return np.concatenate(stack, axis=1)
+    dim=3
+    if dim==4:
+        dim4_stack=[ layer if len(layer.shape)==4 else np.expand_dims(layer,axis=0) for layer in stack ]
+        return np.concatenate(dim4_stack, axis=3)
+    else:
+        dim3_stack=[ layer if len(layer.shape)==3 else np.squeeze(layer,axis=0) for layer in stack ]
+        return np.concatenate(dim3_stack, axis=2)
+
+    '''
+    if len(stack[0].shape)==4:
+        return np.concatenate(stack, axis=3)
+    if len(stack[0].shape)==3:
+        return np.concatenate(stack, axis=2)
+    '''
+
+def obs_npstack_fuse(stack):
+    #return np.concatenate(stack, axis=1)
+    if len(stack.shape)==4:
+        return np.concatenate(stack, axis=3)
+    elif len(stack.shape)==3:
+        return np.concatenate(stack, axis=2)
+    return None

@@ -134,6 +134,7 @@ class Pomme(gym.Env):
                                          self._num_wood)
 
     def add_random_bomb(self):
+
         miss = 0
 
         row = random.randint(0, len(self._board) - 1)
@@ -150,11 +151,22 @@ class Pomme(gym.Env):
         #MAX_BLAST=10
         #MAX_TICKS = 10
         MIN_BLAST=2
-        MAX_BLAST=2
-        MIN_TICKS = 4
+        MAX_BLAST=4
+        MIN_TICKS = 6
         MAX_TICKS = 10
         bs = random.randint(MIN_BLAST, MAX_BLAST)  # agent._blast_strength
         bomb = characters.Bomb(agent, (row, col), random.randint(MIN_TICKS, MAX_TICKS), bs)
+
+        import stats_help
+        a = [constants.Action.Right,
+             constants.Action.Left,
+             constants.Action.Down,
+             constants.Action.Up,
+             constants.Action.Stop]
+        weights=[1,1,1,1,1]
+        mov_choice=stats_help.weighted_choice(a,weights)
+        if mov_choice!=constants.Action.Stop:
+            bomb.moving_direction=mov_choice
         self._bombs.append(bomb)
 
 

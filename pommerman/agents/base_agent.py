@@ -11,8 +11,28 @@ class BaseAgent:
     def __init__(self, character=characters.Bomber):
         self._character = character
 
+    def reset(self):
+        self._character.reset()
+
+
     def __getattr__(self, attr):
+        if not hasattr(self,'_character'):
+            return None
         return getattr(self._character, attr)
+        '''
+        print('baseagent getattr',attr)
+        if attr=='agent_id':
+            return self._character.agent_id
+        if attr=='position':
+            return self._character.position
+        if attr == '_character':
+            import traceback
+            traceback.print_stack()
+
+            return self._character
+        '''
+        return getattr(self._character, attr)
+
 
     def act(self, obs, action_space):
         raise NotImplementedError()

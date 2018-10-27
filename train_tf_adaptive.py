@@ -43,13 +43,13 @@ client = docker.from_env()
 from pommerman.cli.cliutil import *
 
 
-import pommerman.timetron
+import pommerman.memtron
 
 import hashlib
 def file_hash(fn):
     return hashlib.md5(open(fn,'rb').read()).hexdigest()
 
-
+from kaleidoscope_env import KaleidoscopeVecEnv
 
 
 def main():
@@ -93,7 +93,9 @@ def main():
         ss=agent_label
     else:
         ss = 'agent-saved-test'
-    ss=agent_label+'.pkl'
+    agent_folder = agent_label
+    agent_pickle = agent_label+'/agent.pkl'
+    #ss=agent_label+'.pkl'
 
 
     # override env settings
@@ -150,18 +152,20 @@ def main():
     env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
 
     #env = DummyVecEnv([lambda: env])  # single-proc if we are rendering
-    #env = VecFrameStack(env,2)
 
-    log_dir = ss
+    log_dir = agent_folder
     env = Monitor(env, log_dir, allow_early_resets=True)
-
-    '''
-    example_obs = ObsTransformer.load_obs()
-    example_obs = ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
-    base_env = pommerman.timetron.MemtronEnv(env,example_obs)
-    '''
-
     base_env = env
+
+    ENABLE_MEMTRON=False
+    if ENABLE_MEMTRON:
+        example_obs = ObsTransformer.load_obs()
+        example_obs = ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
+        obs_shape = example_obs.shape
+        memtron_env = pommerman.memtron.MemtronEnv(env, obs_shape)
+
+        base_env = memtron_env
+
 
     if not args.render and int(args.procs):
         # SubprocVecEnv initialization includes cloudpickling the env and sending that to workers.
@@ -169,27 +173,41 @@ def main():
         #env = DummyVecEnv([lambda: base_env ]) # single-proc if we are rendering
         env = SubprocVecEnv()  # The algorithms require a vectorized environment to run
         env.initialize([lambda: base_env ] * NUM_PROCS) # split out initialization just in case, doesnt help
-
     else:
         env = DummyVecEnv([lambda: base_env ]) # single-proc if we are rendering
-
-
 
     env.action_space = base_env.action_space
     env.observation_space = base_env.observation_space
     env.num_envs = max(1,NUM_PROCS)
+
+    KALEID_ENV=False
+    if KALEID_ENV:
+        env = KaleidoscopeVecEnv(env)
+
     for a in agents:
         # tf.sess is started here once for each learning agent... as long as PPO2.__init___(_init_setup_model=True)
         # even without that does not help.
         a.initialize(env, lr)  # DUMMY ENV to be replaced...
 
         if a.learner:  # assume only 1 agent has learner=True
-            if not a.folder:
-                a.set_file(ss)
+            if not a.file_path:
+                a.set_file(agent_folder+'/agent.pkl')
+
+            dir = agent_folder + '/'
+            cwd = os.getcwd()
+            print('CWD:', cwd)
+            try:
+                os.mkdir(dir)
+                print("NEW agent dir", dir)
+            except FileExistsError:
+                print("Existing agent dir", dir)
+            except Exception as e:
+                print(e)
 
             # ANOTHER tf.sess is started here once for each learning agent... inside PPO2.load
-            a.sbl_agent.pom_load_model(a.folder)    # Load should be in top level agent class, not inner class
-
+            a.sbl_agent.pom_load_model(a.file_path)    # Load should be in top level agent class, not inner class
+            a.sbl_agent.inner_agent.set_learning_rate(lr)
+            a.set_env( env )
 
 
     if not args.render:
@@ -247,86 +265,49 @@ def main():
     # continue stats where we left off
     #rdf, loop, n_eps = load_history_stats(ss)
 
-    dir = ss+'/'
-    csv_fn = dir + ss+'.csv'
-    cwd = os.getcwd()
-    print('CWD:',cwd)
-    try:
-        try:
-            os.mkdir(ss)
-            print("NEW agent dir", ss)
-        except FileExistsError:
-            print("Existing agent dir", ss)
-        except Exception as e: print(e)
 
-        rdf = pd.read_csv(csv_fn,index_col=False)
-        loop = rdf['loop'].iloc[-1] +1  # increment from last
-        n_eps = rdf['eps'].iloc[-1]     # pickup where we left off
+    train_hist_csv_fn = dir + 'train_hist.csv'
+    n_steps=0
+
+    try:
+        rdf = pd.read_csv(train_hist_csv_fn ,index_col=False)
         n_steps = rdf['steps'].iloc[-1]     # pickup where we left off
     except:
-        rdf=pd.DataFrame(columns=['loop','eps', 'steps', 'avg_reward_det','avg_steps_det','secs_det',
-            'avg_reward_nondet','avg_steps_nondet','secs_nondet',
-            'lr','epsilon'])
+        rdf=pd.DataFrame(columns=['steps', 'steps_delta', 'avg_steps', 'mins', 'eps_r_mean', 'lr'])
 
-    n_eps=0
-    n_steps=0
-    loop=0
-
-    loops=int(args.loops)
-    nep_per_loop=int(args.nep_per_loop)
-
-    #mode = "TRAIN"
+    num_timesteps_k=int(args.num_timesteps_k)
 
 
     agent_runner = training_agent_factory.get_runner(env)
 
-    for i in [1]: # range(0,loops):
+    if True:
 
         # TODO: allow these to be turned on and off
 
         # nondeterministic, exploration run
 
-
         c1 = timeit.default_timer()
-        agent_runner.run(mode=args.mode, episodes=nep_per_loop, eval_games=int(args.eval_games), max_episode_timesteps=200,deterministic = False)
+        agent_runner.run(mode=args.mode, num_timesteps=num_timesteps_k*1000,deterministic = False)
         c2 = timeit.default_timer()
-        delta_seconds_nondet = c2-c1
-        avg_reward_nondet = np.mean(agent_runner.episode_rewards)
-        n_steps_added = sum(agent_runner.episode_timesteps)
-        avg_steps_nondet = n_steps_added / nep_per_loop
+        delta_mins = (c2-c1)/60.0
+
+        n_steps_added = num_timesteps_k*1000
         agent_runner.reset()
 
+        n_steps += n_steps_added
 
-        n_eps += nep_per_loop
-        #n_steps += n_steps_added
-
-
-        '''
-        print("Rewards: ", avg_reward_nondet, agent_runner.episode_rewards)
-        #print("Timesteps: ", agent_runner.episode_timesteps)
-        #print("Times: ",agent_runner.episode_times)
-
-        if not hasattr(training_agent, 'epsilon_current'):
-            training_agent.epsilon_current=-1.0
-
-        rdf = rdf.append({'loop': loop,
-                'eps': n_eps,
-                'steps': n_steps,
-
-                          'avg_reward_det':  avg_reward_det,  # evaluation run
-                'secs_det': delta_seconds_det,
-                'avg_steps_det': avg_steps_det,
-
-                'avg_reward_nondet':  avg_reward_nondet,  # evaluation run
-                'secs_nondet': delta_seconds_nondet,
-                'avg_steps_nondet': avg_steps_nondet,
-
-                'lr': 0.0, #training_agent.lr,
-                'epsilon': training_agent.epsilon_current }, ignore_index=True)
+        rdf = rdf.append({
+            'steps': n_steps,
+            'steps_delta': n_steps_added,
+            'eps_r_mean':agent_runner.episode_reward_mean,
+            'mins': delta_mins,
+            'lr': training_agent.sbl_agent.lr,
+            #'epsilon': training_agent.epsilon_current
+                          },
+                         ignore_index=True)
         #print(rdf)
-        '''
 
-        loop+=1
+        rdf.to_csv(train_hist_csv_fn,index=False)
 
     try:
         agent_runner.close()

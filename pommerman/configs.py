@@ -160,6 +160,8 @@ def ffa_v0_fast_env():
         'num_wood': constants.NUM_WOOD,
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
+        'agent_view_size': constants.AGENT_VIEW_SIZE,
+        'is_partially_observable': True,
         'render_fps': 1000,
         'env': env_entry_point,
     }
@@ -179,6 +181,8 @@ def ffa_v1_env():
         'num_rigid': constants.NUM_RIGID,
         'num_wood': constants.NUM_WOOD,
         'num_items': constants.NUM_ITEMS,
+        'agent_view_size': constants.AGENT_VIEW_SIZE,
+        'is_partially_observable': True,
         'first_collapse': constants.FIRST_COLLAPSE,
         'max_steps': constants.MAX_STEPS,
         'render_fps': constants.RENDER_FPS,
@@ -186,6 +190,31 @@ def ffa_v1_env():
     }
     agent = characters.Bomber
     return locals()
+
+
+
+def ffa_v1_po_env():
+    """Start up a collapsing FFA config with the default settings."""
+    env = envs.v1.Pomme
+    game_type = constants.GameType.FFA
+    env_entry_point = 'pommerman.envs.v1:Pomme'
+    env_id = 'PommeFFAPO-v1'
+    env_kwargs = {
+        'game_type': game_type,
+        'board_size': constants.BOARD_SIZE,
+        'num_rigid': constants.NUM_RIGID,
+        'num_wood': constants.NUM_WOOD,
+        'num_items': constants.NUM_ITEMS,
+        'first_collapse': constants.FIRST_COLLAPSE,
+        'agent_view_size': constants.AGENT_VIEW_SIZE,
+        'is_partially_observable': True,
+        'max_steps': constants.MAX_STEPS,
+        'render_fps': constants.RENDER_FPS,
+        'env': env_entry_point,
+    }
+    agent = characters.Bomber
+    return locals()
+
 
 
 def team_v0_env():
@@ -202,6 +231,8 @@ def team_v0_env():
         'num_items': constants.NUM_ITEMS,
         'max_steps': constants.MAX_STEPS,
         'render_fps': constants.RENDER_FPS,
+        'agent_view_size': constants.AGENT_VIEW_SIZE,
+        'is_partially_observable': True,
         'env': env_entry_point,
     }
     agent = characters.Bomber

@@ -32,6 +32,8 @@ def get_args():
 						default="pommerman",
 						help="Game to choose.")
 	parser.add_argument("--procs", default="50", help="Threads")
+	parser.add_argument("--maxeplen", default="800", help="Max episode length")
+	parser.add_argument("--autokick", default="0", help="All agents always have kick? y/n")
 	parser.add_argument("--eval_games", default="100", help="Threads")
 	parser.add_argument("--env",
 						default="PommeFFACompetition-v0",
@@ -77,10 +79,8 @@ def get_args():
 						default=None,
 						help="File from which to load game state. Defaults to "
 							 "None.")
-	parser.add_argument("--nep_per_loop", default=10, help="Num episodes per loop, default 10.")
-	parser.add_argument("--loops", default=10, help="Num loops, default 10.")
 
-	parser.add_argument("--composite_agent_ratio", default=0.0, help="Composite agent difficulty, 0.0 easy 1.0 hard.")
+	parser.add_argument("--num_timesteps_k", default=1, help="Total timesteps (thousands)")
 
 
 	parser.add_argument("--preproc_obsitems", default='ALL', help="Observables")
@@ -188,7 +188,7 @@ class WrappedEnv(OpenAIGym):
 		team13_avg_rewards = (reward[1] + reward[3]) / 2.0
 
 		# TODO: this must be set somewhere else
-		selfish_factor = 0.5	# 1.0=fully selfish, 0.0=fully team
+		selfish_factor = 1.0	# 1.0=fully selfish, 0.0=fully team
 
 		if self.gym.training_agent in [0,2]: my_team_avg_reward = team02_avg_rewards
 		elif self.gym.training_agent in [1,3]: my_team_avg_reward = team13_avg_rewards

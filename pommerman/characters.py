@@ -4,8 +4,7 @@ import random
 
 from . import constants
 from . import utility
-
-DEFAULT_CAN_KICK = True  # TODO: Make a setting
+import pommerman.pomsettings
 
 class Bomber(object):
     """Container to keep the agent state."""
@@ -20,7 +19,7 @@ class Bomber(object):
         self.ammo = self.start_ammo
         self.is_alive = True
         self.blast_strength = constants.DEFAULT_BLAST_STRENGTH
-        self.can_kick = DEFAULT_CAN_KICK
+        self.can_kick = bool(int(pommerman.pomsettings.pomset.args.autokick))
         if agent_id is not None:
             self.set_agent_id(agent_id)
 
@@ -75,12 +74,12 @@ class Bomber(object):
     def set_start_position(self, start_position):
         self.start_position = start_position
 
-    def reset(self, ammo=None, is_alive=True, blast_strength=None, can_kick=DEFAULT_CAN_KICK):
+    def reset(self, ammo=None, is_alive=True, blast_strength=None,):
         self.position = self.start_position
         self.ammo = self.start_ammo # ignore the ammo param in this call.  This allows per-agent ammo
         self.is_alive = is_alive
         self.blast_strength = blast_strength or constants.DEFAULT_BLAST_STRENGTH
-        self.can_kick = can_kick
+        self.can_kick = bool(int(pommerman.pomsettings.pomset.args.autokick))
 
     def pick_up(self, item, max_blast_strength):
         if item == constants.Item.ExtraBomb:

@@ -4,6 +4,61 @@ from pommerman import utility
 from gym import spaces
 import numpy as np
 
+from stats_help import *
+
+
+def name_action(action):
+    ord = ['stop', 'up','dn','lf','rt','bomb']
+    return ord[action]
+
+def name_tumble(tmbl):
+    if tmbl<4:
+        ord=["ident","rot 90","rot 180","rot -90"]
+        return ord[tmbl]
+    ord=["reflect + ident","reflect + rot -90","reflect + rot 180","reflect + rot 90"]
+    return ord[tmbl%4]
+
+
+def tumble_action(action,tmbl):
+    # does not changed based on tmbl
+    if action==0 or action==5:
+        return action
+
+    # first, reflect if >4
+    if tmbl>=4:
+        if action==3: action=4
+        elif action==4: action=3
+        # reduce to rotation
+        tmbl = tmbl - 4
+
+    # rotate order
+    ord = [1, 4, 2, 3]
+    ord_index = ord.index(action)
+
+    new_ord_index = (ord_index + tmbl) % 4
+    new_action = ord[ new_ord_index]
+    return new_action
+
+
+
+def _test_tumble_action():
+
+    print('''
+    class Action(Enum):
+        Stop = 0
+        Up = 1
+        Down = 2
+        Left = 3
+        Right = 4
+        Bomb = 5
+    ''')
+
+    for tmbl in range(0,8):
+        for a in range(0,6):
+            print("a",a,name_action(a),"tmbl",tmbl,name_tumble(tmbl), 'tumbl_action', tumble_action(a,tmbl), name_action ( tumble_action(a,tmbl)) )
+
+_test_tumble_action()
+
 class LocalClipTransformer:
     def txf_obs(self, obs):
         #obs['position']
@@ -21,38 +76,7 @@ def board_tick(la):
     la['Bomb']
     # la['Flames']
 
-import random
-def np_tumbler(input,tmbl):
-    if tmbl == 0:
-        pass
-    elif tmbl >= 4:
-        # reflect
-        input = np.flip(input, axis=0)
-        tmbl -= 4
-    if tmbl > 0:
-        input = np.rot90(input, k=tmbl, axes=(0, 1))
-    return input
 
-def np_tumbler_random(input):
-    tmbl = random.randint(0, 8)
-    return np_tumbler(input,tmbl)
-
-def np_tumbler_all(input):
-    res = [np_tumbler(input,tmbl) for tmbl in range(0, 8)]
-    return res
-
-def np_tumbler_all_uniq(input):
-    res=[]
-    for tmbl in range(0, 8):
-        nw = np_tumbler(input,tmbl)
-        exists = False
-        print('res:',res)
-        print('nw:',res)
-        for i in res:
-            print('res_i:', i)
-            if i==nw: exists=True
-        if not exists: res.append(nw)
-    return res
 '''
 a=np.array([[0,1],[2,3]])
 print(a)
@@ -259,12 +283,12 @@ class ObsTransformer(object):
     @staticmethod
     def layerize_board(layer):
 
-        finals = ['Fog', 'SELF',  'ENEMY', 'ALLY',
-                  'Wood', 'Rigid', 'power_kick', 'power_nonkick',
-                  'Flames', 'Bomb',
-                  'bomb_blast_strength','bomb_life',
-                  'aux__can_kick','aux__blast_strength','aux__ammo', 'aux__x', 'aux__y',
-                  'aux__steps_full','aux__steps_chunk25','aux__steps_mod25']
+        finals = ['Fog', 'SELF',  'ENEMY', 'ALLY', #4
+                  'Wood', 'Rigid', 'power_kick', 'power_nonkick', #8
+                  'Flames', 'Bomb', 'bomb_blast_strength','bomb_life', #12
+                  'aux__can_kick','aux__blast_strength','aux__ammo', 'aux__x', #16
+                  'aux__y','aux__steps_full','aux__steps_chunk25','aux__steps_mod25'  #20
+                  ]
 
 
         # start with first layer...

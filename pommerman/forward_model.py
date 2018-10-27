@@ -744,7 +744,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
                 board = board.copy()
                 for row in range(board_size):
                     for col in range(board_size):
-                        if not ForwardModel.in_view_range(agent.position, row, col,agent_view_size):
+                        pos = agent.position
+                        if not ForwardModel.in_view_range(pos, row, col,agent_view_size):
                             board[row, col] = constants.Item.Fog.value
             agent_obs['board'] = board
             bomb_blast_strengths, bomb_life = self.make_bomb_maps(bombs,agent.position,is_partially_observable,agent_view_size,board_size=board_size)
@@ -906,22 +907,23 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['murder'] = get_rs()
         rs['murder']['R_FACTORS_EXTRA']['kill_enemy'] = 0.25
         rs['murder']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.25
-        rs['murder']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
+        rs['murder']['R_FACTORS_EXTRA']['kill_ally'] = -0.25
+        rs['murder']['R_FACTORS_EXTRA']['deaths_ally'] = -0.25
 
         rs['theydie'] = get_rs()
         rs['theydie']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.5
-        rs['theydie']['R_FACTORS_EXTRA']['deaths_ally'] = -0.1
-
+        rs['theydie']['R_FACTORS_EXTRA']['deaths_ally'] = -1.0
 
         rs['kickcool'] = get_rs()
         rs['kickcool']['R_FACTORS_EXTRA']['get_kick'] = 0.05
         rs['kickcool']['R_FACTORS_EXTRA']['pu_all'] = 0.01
+        rs['kickcool']['R_FACTORS_EXTRA']['kick'] = 0.005
 
         # .5 by kills, .1 by woodburn and powerups, 0.1 by bombing?
         # std + muder + kickcool
 
         rs['woodburn'] = get_rs()
-        rs['woodburn']['R_FACTORS_EXTRA']['wood_burn'] = 0.01
+        rs['woodburn']['R_FACTORS_EXTRA']['wood_burn'] = 0.05
 
 
 
@@ -961,7 +963,11 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         NUM_AGENTS = 4
         r_total = [0.0] * NUM_AGENTS
 
-        sub_rewards_factors={ ('survival-time',0.2),('std',0.4),('woodburn',0.2),('theydie',0.2), }
+        #sub_rewards_factors={ ('survival-time',0.2),('std',0.4),('woodburn',0.2),('theydie',0.2), }
+        #sub_rewards_factors={ ('survival-time',0.0),('std',0.2),('woodburn',0.4),('theydie',0.3),('woodburn',0.4) }
+        #sub_rewards_factors={ ('kickcool',0.6),('woodburn',0.4), }
+        #sub_rewards_factors={ ('kickcool',0.3),('woodburn',0.3),('std',0.4), }
+        sub_rewards_factors={ ('survival-time',1.0), }
         ag_subrewards=defaultdict(float)
 
         for ag in range(0, len(agents)):
