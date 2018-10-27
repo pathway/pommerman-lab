@@ -1,6 +1,8 @@
 import numpy as np
 from pprint import pprint as pp
 
+REDIS = False
+
 try:
     from . import redislib
 except: pass
@@ -12,14 +14,23 @@ except: pass
 
 import copy
 
-
+# if using vecenvs for parts of the stack, some parts can be 3D and some 4D
 def obs_arraystack_fuse(stack):
     #return np.concatenate(stack, axis=1)
+    dim=3
+    if dim==4:
+        dim4_stack=[ layer if len(layer.shape)==4 else np.expand_dims(layer,axis=0) for layer in stack ]
+        return np.concatenate(dim4_stack, axis=3)
+    else:
+        dim3_stack=[ layer if len(layer.shape)==3 else np.squeeze(layer,axis=0) for layer in stack ]
+        return np.concatenate(dim3_stack, axis=2)
+
+    '''
     if len(stack[0].shape)==4:
         return np.concatenate(stack, axis=3)
     if len(stack[0].shape)==3:
         return np.concatenate(stack, axis=2)
-
+    '''
 
 def obs_npstack_fuse(stack):
     #return np.concatenate(stack, axis=1)
@@ -217,7 +228,8 @@ class EnvMem:
     count=0
 
     def __init__(self):
-        self.storage_set = redislib.redset('futron_storage')
+        if REDIS:
+            self.storage_set = redislib.redset('futron_storage')
         #self.storage_list = redislib.redlist('futron_storage')
 
     def store(self, past_obs, action, obs, reward, done, glob_obs ):
@@ -225,7 +237,8 @@ class EnvMem:
         tupl = (past_obs, action, obs, reward, done, glob_obs)
 
         # added to set
-        self.storage_set.sadd( tupl )
+        if REDIS:
+            self.storage_set.sadd( tupl )
 
         # should we ALSO add it to a list.  That way we can replay whole sequences.
         # will this be a massive list?
@@ -237,8 +250,9 @@ class EnvMem:
 
     # get random mems
     def sample(self, batch_size):
-        res= self.storage_set.srandbatch(batch_size)
-        return res
+        if REDIS:
+            res= self.storage_set.srandbatch(batch_size)
+            return res
 
     # get random sequences
     '''
@@ -303,6 +317,8 @@ class Futron:
         # fetch samples
         batch_size=32
         mems_raw = self.env_mem.sample(batch_size)
+        if not mems_raw: return None, None
+
         mems = [(rec[0],rec[2]) for rec in mems_raw]
         if mems==[]:
             print("no memories");
@@ -734,7 +750,7 @@ class Memtron():
             self.rememberator.reset(self.obs_in_shape)
 
         if FUTRON:
-            sample = self.futron.sample(1)
+            sample = self.futron.fetch_batch()[0]
 
 
     def _remember_transition(self,prev_obs,action,obs,r,done,glob_obs):
@@ -744,6 +760,8 @@ class Memtron():
         #   could do multistep prediction
         # action reward_time_machine = train_predictor(action, self._prev_last_obs -> obs, reward)
 
+from stable_baselines.common.vec_env.base_vec_env import VecEnv, VecEnvWrapper
+from stable_baselines.common.vec_env.subproc_vec_env import SubprocVecEnv
 
 
 class MemtronEnv(Memtron):
@@ -755,12 +773,51 @@ class MemtronEnv(Memtron):
 
     def __init__(self, inner_env, obs_out_shape=None):
         super().__init__( obs_out_shape )
-        self.inner_inv = inner_env
-        self.action_space = self.inner_env.action_space
+        self.inner_env = inner_env
+
+        if hasattr(self.inner_env,'num_envs'):
+            self.num_envs = self.inner_env.num_envs
+        else:
+            self.num_envs = 1
+
+        env_ref = self.inner_env_ref()
+        self.action_space = env_ref.action_space
+
         #self.observation_space = self.inner_env.observation_space
-        self.observation_space = spaces.Box(0,1,[11,11,26] ) # hack
-        self.reward_range = self.inner_env.reward_range
-        self.metadata = self.inner_env.metadata
+        shape_tuple = env_ref.observation_space.shape
+        self.observation_space = spaces.Box(0,1,[shape_tuple[0],shape_tuple[1],self.output_layers() ] ) # hack
+
+        if hasattr(env_ref,'reward_range'): self.reward_range = env_ref.reward_range
+        else: self.reward_range = None
+
+        if hasattr(env_ref,'metadata'): self.metadata = env_ref.metadata
+        else: self.metadata = None
+
+
+    def inner_env_ref(self):
+        # abstract away vecenv vs non-vec
+        if isinstance(self.inner_env, SubprocVecEnv):
+            env_ref = self.inner_env
+        elif isinstance(self.inner_env, VecEnv):
+            env_ref = self.inner_env.envs[0]
+        else:
+            env_ref = self.inner_env
+        return env_ref
+
+    def output_layers(self):
+        env_ref = self.inner_env_ref()
+        input_shape_tuple = env_ref.observation_space.shape
+
+        output_layers=0
+
+        pastron_layers = input_shape_tuple[2] * HIST_LEN
+        output_layers += pastron_layers
+
+        if FUTRON_PREDICT:
+            output_layers += 0.12345 # TODO: FIXME
+            pass
+
+        return output_layers
 
 
     def reset(self):
@@ -772,11 +829,14 @@ class MemtronEnv(Memtron):
     def step(self, action):
         agent_obs, terminal, agent_reward, info = self.inner_env.step(action)
         # agent_obs is not featurized..
-        self._remember_transition( self.prev_obs, action, agent_obs, agent_reward, terminal )
-        ret =  self._memerate(agent_obs)
+
+        glob_obs=None # TODO:
+        self._remember_transition( self.prev_obs, action, agent_obs, agent_reward, terminal, glob_obs )
+        mem_obs =  self._memerate(agent_obs)
         # does it get reset if terminal=True?
         if terminal: self._episode_reset()
-        return ret
+
+        return mem_obs, terminal, agent_reward, info
 
 import sys
 

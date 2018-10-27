@@ -16,8 +16,8 @@ def main():
         agents.SimpleAgent(),
         agents.RandomAgent(),
         agents.SimpleAgent(),
-        agents.RandomAgent(),
-        # agents.DockerAgent("pommerman/simple-agent", port=12345),
+        #agents.RandomAgent(),
+        agents.DockerAgent("pommerman/simple-agent", port=10080),
     ]
     # Make the "Free-For-All" environment using the agent list
     env = pommerman.make('PommeFFACompetition-v0', agent_list)

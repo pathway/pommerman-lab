@@ -10,7 +10,7 @@ GAME_SERVERS = {id_: os.getenv("PLAYGROUND_GAME_INSTANCE_%d" % id_)
 # NOTE: This routine is meant for internal usage.
 def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     '''Internal helper for building an agent instance'''
-    
+    if docker_env_dict: print(docker_env_dict)
     agent_type, agent_control = agent_string.split("::")
 
     agent_label = None
@@ -23,8 +23,6 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
 
     if agent_type == "player":
         agent_instance = agents.PlayerAgentBlocking(agent_control=agent_control)
-    elif agent_type == "comp":
-        agent_instance = agents.CompositeAgent()
     elif agent_type == "mouse":
         agent_instance = agents.MouseAgent()
     elif agent_type == "zombie":
@@ -35,8 +33,8 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.RandomAgent()
     elif agent_type == "docker":
 
-        port = agent_id + 1000
-        #port = 10080 # This is the port currently exposed in Dockerfile
+        #port = agent_id + 1000
+        port = 10080 #+ agent_id # This is the port currently exposed in Dockerfile
         if not USE_GAME_SERVERS:
             server = 'http://localhost'
         else:
@@ -51,16 +49,14 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = eval(agent_control)()
     elif agent_type == "tensorforce":
         agent_instance = agents.TensorForceAgent(algorithm=agent_control)
-    elif agent_type == "krl":
-        agent_instance = agents.KerasRLAgent()
-    elif agent_type == "dopamine":
-        agent_instance = agents.DopamineAgentFactory(algorithm=agent_control)
+    #elif agent_type == "krl":
+    #    agent_instance = agents.KerasRLAgent()
+    #elif agent_type == "dopamine":
+    #    agent_instance = agents.DopamineAgentFactory(algorithm=agent_control)
     elif agent_type == "baselines":
         agent_instance = agents.BaselinesAgent()
     elif agent_type == "sbl":
         agent_instance = agents.StableBaselinesAgentFactory()
-    elif agent_type == "artful_dodger":
-        agent_instance = agents.ArtfulDodgerAgent()
 
     # all agents
     agent_instance.config_string = agent_string

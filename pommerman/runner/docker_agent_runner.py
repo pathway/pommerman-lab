@@ -39,4 +39,5 @@ class DockerAgentRunner(metaclass=abc.ABCMeta):
             return jsonify(success=True)
 
         LOGGER.info("Starting agent server on port %d", port)
+        print(host,port)
         app.run(host=host, port=port)

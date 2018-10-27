@@ -36,6 +36,8 @@ class DockerAgent(BaseAgent):
         self._acknowledged = False  # Becomes True when the container is ready.
         self._server = server
         self._port = port
+        print("1Port: ",self._port)
+        print("1Server: ",self._server)
         self._timeout = 32
         self._container = None
         self._env_vars = env_vars or {}
@@ -52,7 +54,7 @@ class DockerAgent(BaseAgent):
             container_thread = threading.Thread(
                 target=self._run_container, daemon=True)
             container_thread.start()
-            print("Waiting for docker agent at {}:{}...".format(server, port))
+            print("Waiting for docker agent at {}:{}...".format(server, self._port))
             self._wait_for_docker()
         else:
             request_url = "{}:8000/run_container".format(server)
@@ -94,7 +96,10 @@ class DockerAgent(BaseAgent):
                     print("Timed out - %s:%s" % (self._server, self._port))
                     raise
 
+                print("2Port: ", self._port)
+                print("2Server: ", self._server)
                 request_url = '%s:%s/ping' % (self._server, self._port)
+                print("URL :",request_url)
                 req = requests.get(request_url)
                 self._acknowledged = True
                 return True
