@@ -13,32 +13,7 @@ except: pass
 
 
 import copy
-
-# if using vecenvs for parts of the stack, some parts can be 3D and some 4D
-def obs_arraystack_fuse(stack):
-    #return np.concatenate(stack, axis=1)
-    dim=3
-    if dim==4:
-        dim4_stack=[ layer if len(layer.shape)==4 else np.expand_dims(layer,axis=0) for layer in stack ]
-        return np.concatenate(dim4_stack, axis=3)
-    else:
-        dim3_stack=[ layer if len(layer.shape)==3 else np.squeeze(layer,axis=0) for layer in stack ]
-        return np.concatenate(dim3_stack, axis=2)
-
-    '''
-    if len(stack[0].shape)==4:
-        return np.concatenate(stack, axis=3)
-    if len(stack[0].shape)==3:
-        return np.concatenate(stack, axis=2)
-    '''
-
-def obs_npstack_fuse(stack):
-    #return np.concatenate(stack, axis=1)
-    if len(stack.shape)==4:
-        return np.concatenate(stack, axis=3)
-    elif len(stack.shape)==3:
-        return np.concatenate(stack, axis=2)
-    return None
+from stats_help import *
 
 def futron_input_layers(obs):
     #obs = np.transpose(obs,axes=(0,3,1,2))
@@ -266,6 +241,7 @@ class EnvMem:
 
 class Futron:
     example_obs = None
+    layers = 4
 
     def __init__(self,input_shape):
         self.count = 0
@@ -273,6 +249,7 @@ class Futron:
 
         #x_all, y_all = self.fetch_batch()
         self.model = futron_deep_net_keras_1('model_saved1.keras')
+        input_shape=input_shape[0]
         self.model.input_shapes = [(input_shape[0], input_shape[1], input_shape[2],), ]
         self.model.load_or_init()
         print(self.model.model.summary())
@@ -302,7 +279,7 @@ class Futron:
             # output vector
             outs=[]
             for out in m[1]:
-                outs.append( out[:,:,8:12] ) # flames, bombs, bomb_blast_strength, bomb_life
+                outs.append( out[:,:,8:12] ) # flames, bombs, bomb_blast_strength, bomb_life - 4 layers
             y_fused = np.concatenate(outs, axis=1)
             #y_fused = np.expand_dims(y_fused, axis=2)
             y.append(np.expand_dims(y_fused, 0))
@@ -693,6 +670,12 @@ class Memtron():
         '''
         self.obs_in_shape = obs_in_shape
 
+        print( '     --------------------------------------------------')
+        print('')
+        print( '     (-(-_(-_-)_-)-)      MEMTRON     (-(-_(-_-)_-)-)  ')
+        print('')
+        print( '     --------------------------------------------------')
+
         if HISTRON:
             self.pastron_stack = []
             for i in range(0, HIST_LEN):
@@ -704,7 +687,8 @@ class Memtron():
         if REMEMBERATOR:
             self.rememberator = Rememberator(self.obs_in_shape)
         if FUTRON:
-            self.futron = Futron(self.obs_in_shape)
+            input_shapes = [(obs_in_shape[0], obs_in_shape[1], obs_in_shape[2]*HIST_LEN,), ]
+            self.futron = Futron(input_shapes)
 
 
     def _memerate(self, obs):
@@ -771,8 +755,8 @@ class MemtronEnv(Memtron):
     reward_range=None
     metadata=None
 
-    def __init__(self, inner_env, obs_out_shape=None):
-        super().__init__( obs_out_shape )
+    def __init__(self, inner_env, obs_in_shape=None):
+        super().__init__( obs_in_shape )
         self.inner_env = inner_env
 
         if hasattr(self.inner_env,'num_envs'):
@@ -814,8 +798,7 @@ class MemtronEnv(Memtron):
         output_layers += pastron_layers
 
         if FUTRON_PREDICT:
-            output_layers += 0.12345 # TODO: FIXME
-            pass
+            output_layers += self.futron.layers
 
         return output_layers
 
