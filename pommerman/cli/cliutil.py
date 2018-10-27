@@ -211,6 +211,10 @@ from .. import pomsettings
 
 class TransformedEnv(WrappedEnv):
 
+	def __getattr__(self, attr):
+		if attr=='gym_id': return self.gym.spec.id
+		return getattr(self.gym, attr)
+
 	def _transform_obs(self,obs):
 		#print(type(obs))
 

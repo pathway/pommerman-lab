@@ -12,7 +12,7 @@ class KaleidoscopeVecEnv(VecEnvWrapper):
         self.num_envs = venv.num_envs * self.count
         print('     --------------------------------------------------')
         print('')
-        print('       xxx[::::::::::>  Kaleidoscope  )xxx[::::::::::> ')
+        print('      xxx[::::::::::>  Kaleidoscope  )xxx[::::::::::> ')
         print('')
         print('     --------------------------------------------------')
         print('')

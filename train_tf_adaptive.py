@@ -38,7 +38,7 @@ from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnvWr
 import tensorflow as tf
 import tensorflow.contrib.eager as tfe
 
-client = docker.from_env()
+#client = docker.from_env()
 
 from pommerman.cli.cliutil import *
 
@@ -119,11 +119,13 @@ def main():
     found_training_agent=False
     for agent in agents:
 
-        if agent.learner and not found_training_agent:   # assume only 1 agent has learner=True
-            training_agent_factory = agent
-            env.set_training_agent(agent.agent_id)
-            training_agent=agent
-            found_training_agent=True # only do this once
+        if agent.learner:   # assume only 1 agent has learner=True
+
+            if not found_training_agent:
+                training_agent_factory = agent
+                env.set_training_agent(agent.agent_id)
+                training_agent=agent
+                found_training_agent=True # only do this once
 
     if not found_training_agent: print("ERROR: LEARNING AGENT NOT FOUND"); sys.exit(1)
 
@@ -191,7 +193,7 @@ def main():
 
         if a.learner:  # assume only 1 agent has learner=True
             if not a.file_path:
-                a.set_file(agent_folder+'/agent.pkl')
+                a.set_file(agent_pickle)
 
             dir = agent_folder + '/'
             cwd = os.getcwd()
@@ -210,30 +212,6 @@ def main():
             a.set_env( env )
 
 
-    if not args.render:
-        # SubprocVecEnv initialization includes cloudpickling the env and sending that to workers.
-        pass
-
-    '''
-    for a in agents:
-        if a.learner:
-            a.sbl_agent.inner_agent.env = env
-            a.sbl_agent.inner_agent.num_envs = NUM_PROCS
-    '''
-
-        # fixup
-
-
-    '''
-    # now replace the REAL env... *sigh*
-    for a in agents:
-        if a.learner:   # assume only 1 agent has learner=True
-            a.sbl_agent.inner_agent.n_envs = env.num_envs
-            a.sbl_agent.inner_agent.env = env
-    '''
-
-
-
     if args.shuffle_agents:
         random.shuffle(agents)
 
@@ -243,10 +221,6 @@ def main():
     for a in agents:
         a._character.start_ammo = int(args.start_ammo)
         a._character.delta_ammo = int(args.delta_ammo)
-        #print(a)
-
-    #agents[0].agent_image = 'agent-tf'
-
 
     if args.record_pngs_dir:
         assert not os.path.isdir(args.record_pngs_dir)

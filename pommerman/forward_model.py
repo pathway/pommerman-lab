@@ -858,7 +858,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         else:
             return {
                 'result': constants.Result.Incomplete,
-                'alive': alive
+                'alive': alive_ids
             }
 
     def get_rewards_shaped(self, agents, game_type, step_count, max_steps):
