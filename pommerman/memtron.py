@@ -360,36 +360,40 @@ class Futron:
         return mems_stack_in, mems_stack_out
 
 
-    def train_step(self):
+    def train_step(self,eval_only=False):
         import numpy
         import random
 
         print(self.model.model.summary())
 
-        print("TRAINUP")
-        for iter in range(0,100):
-            print ('*** Itern ',iter)
+        if eval_only:
             x_all, y_all = self.fetch_batch(batch_size=1024)
-            print('fetched recs:',len(x_all))
+            x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all, )
+        else:
+            print("TRAINUP")
+            for iter in range(0,100):
+                print ('*** Itern ',iter)
+                x_all, y_all = self.fetch_batch(batch_size=1024)
+                print('fetched recs:',len(x_all))
 
-            stats_help._print_object_info('x_all',x_all)
-            stats_help._print_object_info('y_all',x_all)
+                stats_help._print_object_info('x_all',x_all)
+                stats_help._print_object_info('y_all',x_all)
 
-            x_all = np_tumbler_all_tensor2tensor(x_all,axes=(1,2,), concat_axis=0, flip_axis=2)
-            y_all = np_tumbler_all_tensor2tensor(y_all,axes=(1,2,), concat_axis=0, flip_axis=2)
+                x_all = np_tumbler_all_tensor2tensor(x_all,axes=(1,2,), concat_axis=0, flip_axis=2)
+                y_all = np_tumbler_all_tensor2tensor(y_all,axes=(1,2,), concat_axis=0, flip_axis=2)
 
-            print('tumbled recs:',len(x_all))
-            # notice we are not keeping ANY samples out of training.
-            # so we dont have proper validation, no protection from overfitting.
-            x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all,)
-            # kn.create_model()
-            # kn.compile()
+                print('tumbled recs:',len(x_all))
+                # notice we are not keeping ANY samples out of training.
+                # so we dont have proper validation, no protection from overfitting.
+                x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all,)
+                # kn.create_model()
+                # kn.compile()
 
-            self.model.fit(x_train, y_train, x_test, y_test, )
-            self.model.eval(x_test, y_test)
+                self.model.fit(x_train, y_train, x_test, y_test, )
+                self.model.eval(x_test, y_test)
 
-        print("SAVING")
-        self.model.save()
+            print("SAVING")
+            self.model.save()
 
         # randomly look to try to find one record, that has some bombs/flames
         z=None
