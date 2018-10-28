@@ -1,5 +1,32 @@
 import numpy as np
 
+indent='    '
+
+
+
+
+
+def _print_object_info(name,obj):
+    if type(obj) == np.ndarray:
+        print(name, 'numpy', obj.shape)
+    elif type(obj) == tuple:
+        print(name, 'tuple', len(obj))
+        mx = min(len(obj),10)
+        for i in range(0,mx):
+            _print_object_info(indent+name + '[ '+str(i)+' ]', obj[i])
+    elif type(obj) == list:
+        print(name, 'list', len(obj) )
+        mx = min(len(obj),10)
+        for i in range(0,mx):
+            _print_object_info(indent+name + '[ '+str(i)+' ]', obj[i])
+    elif type(obj) == dict:
+        print(name, 'dict', len(obj))
+        mx = min(len(obj), 10)
+        for i in obj.keys():
+            _print_object_info(indent + name + '[ ' + str(i) + ' ]',obj[i] )
+    else:
+        print(name, type(obj), obj)
+
 
 def softmax(x):
     """Compute softmax values for each sets of scores in x."""
@@ -22,25 +49,27 @@ def weighted_choice(choices, weights, rand=True):
 
 
 import random
-def np_tumbler(input,tmbl, axes=(0,1,) ):
+def np_tumbler(input,tmbl, axes=(0,1,),flip_axis=0 ):
     tmbl = tmbl % 8
     if tmbl == 0:
         pass
     elif tmbl >= 4:
         # reflect
-        input = np.flip(input, axis=0)
+        input = np.flip(input, axis=flip_axis)
         tmbl -= 4
+
     if tmbl > 0:
-        input = np.rot90(input, k=tmbl, axes=axes)
+        input = np.rot90(input, k=-tmbl, axes=axes)
     return input
 
 def np_tumbler_random(input):
     tmbl = random.randint(0, 8)
     return np_tumbler(input,tmbl)
 
-def np_tumbler_all_tensor2tensor(tens_in):
-    res = [np_tumbler(input,tmbl) for tmbl in range(0, 8)]
-    return res
+def np_tumbler_all_tensor2tensor(tens_in, axes=(0,1,), flip_axis=1, concat_axis=0):
+    res = [np_tumbler(tens_in,tmbl,axes=axes,flip_axis=flip_axis) for tmbl in range(0, 8)]
+    _print_object_info('np_tumbler_all_tensor2tensor res',res)
+    return np.concatenate( res, axis=concat_axis)
 
 def np_tumbler_all_single2array(input):
     res = [np_tumbler(input,tmbl) for tmbl in range(0, 8)]

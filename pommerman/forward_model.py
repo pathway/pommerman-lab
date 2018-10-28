@@ -766,10 +766,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
     def get_observations_complete(self, curr_board, agents, bombs,
                          is_partially_observable, agent_view_size,
                          game_type, game_env):
-        """Gets the observations as an np.array of the visible squares.
-
-        The agent gets to choose whether it wants to keep the fogged part in
-        memory.
+        """
+        Include whole board
         """
         board_size = len(curr_board)
 

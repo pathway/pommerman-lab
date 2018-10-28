@@ -1,15 +1,19 @@
 import numpy as np
 from pprint import pprint as pp
 
-REDIS = False
+REDIS = True
 
 try:
     from . import redislib
-except: pass
+except:
+    print('failed: from . import redislib')
+    pass
 
-try:
-    import redislib
-except: pass
+    try:
+        import redislib
+    except:
+        print('failed: import redislib')
+        pass
 
 
 import copy
@@ -43,10 +47,6 @@ FUTRON_LAYERS_OUT=4
 POMPREDICTOR_LAYERS_OUT=13
 
 
-def base_cnn_layer( inp ):
-    x=Conv2D(32, kernel_size=(5, 5),activation='relu',padding='same',)(inp)
-    x=keras.layers.BatchNormalization()(x)
-    return x
 
 
 
@@ -83,7 +83,7 @@ class deep_net_keras:
 
     def _create_model(self, input_shapes):
         inputs = keras.Input(shape=input_shapes[0])
-        x=Conv2D(FUTRON_LAYERS_OUT, kernel_size=(5, 5), activation='linear', padding='same', )(x)
+        x=Conv2D(16, kernel_size=(5, 5), activation='linear', padding='same', )(x)
         predictions=x
         #predictions=keras.layers.add( [x,inputs])
         self.model = keras.Model( inputs=inputs, outputs=predictions)
@@ -99,12 +99,18 @@ class deep_net_keras:
 
     def fit(self,x_train, y_train,x_test, y_test):
         batch_size = self.batch_size
-        epochs=5
+        epochs=50
+        tb=keras.callbacks.TensorBoard(log_dir='./tb_logs', histogram_freq=0, batch_size=32,
+                                     write_graph=True,
+                                     write_grads=True, write_images=True, embeddings_freq=0)
         self.model.fit(x_train, y_train,
                   batch_size=batch_size,
                   epochs=epochs,
                   verbose=1,
-                  validation_data=(x_test, y_test))
+                  validation_data=(x_test, y_test),
+                       callbacks=[tb,]
+
+                       )
 
     def eval(self, x_test, y_test):
         score = self.model.evaluate(x_test, y_test, verbose=0)
@@ -116,17 +122,28 @@ class deep_net_keras:
 
 
 
+def base_cnn_layer( inp, layers=32 ):
+    x=Conv2D(layers, kernel_size=(5, 5),activation='relu',padding='same',)(inp)
+    x=keras.layers.BatchNormalization()(x)
+    return x
+
+
+
 
 class futron_deep_net_keras_1(deep_net_keras):
 
     def _create_model(self, input_shapes):
         inputs = keras.Input(shape=input_shapes[0])
 
-        x=base_cnn_layer(inputs)
-        x=base_cnn_layer(x)
-        x=base_cnn_layer(x)
-        x=base_cnn_layer(x)
-        x=base_cnn_layer(x)
+        x=base_cnn_layer(inputs,layers=24)
+        x=base_cnn_layer(x,layers=10)
+
+        # keras.layers.BatchNormalization()
+        repeat_layer= Conv2D(10, kernel_size=(5, 5),activation='relu',padding='same',)
+        x=repeat_layer(x)
+        x=repeat_layer(x)
+        x=repeat_layer(x)
+        x=repeat_layer(x)
 
         # can use sigmoid if all outputs are between 0 and 1...?
         x=Conv2D(FUTRON_LAYERS_OUT, kernel_size=(5, 5), activation='sigmoid', padding='same', )(x)
@@ -139,7 +156,7 @@ class futron_deep_net_keras_1(deep_net_keras):
 
 
 
-
+'''
 class contextfree_pompredictor_deep_net_keras_1(deep_net_keras):
 
     def _create_model(self, input_shapes):
@@ -183,7 +200,7 @@ class contextual_pompredictor_deep_net_keras_1(deep_net_keras):
         self.model = keras.Model( inputs=[obs_inputs,blf_inputs], outputs=predictions)
         return self.model
 
-
+'''
 
 
 
@@ -202,22 +219,19 @@ import sklearn.model_selection
 class EnvMem:
     count=0
 
-    def __init__(self):
+    def __init__(self,storage_key='futron_storage'):
         if REDIS:
-            self.storage_set = redislib.redset('futron_storage')
-        #self.storage_list = redislib.redlist('futron_storage')
+            self.storage_set = redislib.redset(storage_key+'_set')
+            self.storage_list = redislib.redlist(storage_key+'_list')
 
-    def store(self, past_obs, action, obs, reward, done, glob_obs ):
+    def store(self, past_obs, action, obs, reward, done, glob_obs, pastron_stack_store, step_count ):
         self.example_obs=obs    # isnt right
-        tupl = (past_obs, action, obs, reward, done, glob_obs)
+        tupl = (past_obs, action, obs, reward, done, glob_obs, pastron_stack_store, step_count)
 
         # added to set
         if REDIS:
             self.storage_set.sadd( tupl )
-
-        # should we ALSO add it to a list.  That way we can replay whole sequences.
-        # will this be a massive list?
-        #self.storage_list.sadd( tupl )
+            self.storage_list.lpush( tupl )
 
         self.count += 1
         SAVE_FREQ = 1000
@@ -236,21 +250,27 @@ class EnvMem:
         return res
     '''
 
-
+import stats_help
 
 
 class Futron:
     example_obs = None
-    layers = 4
+    layer_count = FUTRON_LAYERS_OUT # static is not good. use method
 
-    def __init__(self,input_shape):
+    def __init__(self,input_shape,futron_storage_key='futron_storage'):
         self.count = 0
-        self.env_mem = EnvMem()
+        self.env_mem = EnvMem(futron_storage_key)
 
         #x_all, y_all = self.fetch_batch()
-        self.model = futron_deep_net_keras_1('model_saved1.keras')
-        input_shape=input_shape[0]
-        self.model.input_shapes = [(input_shape[0], input_shape[1], input_shape[2],), ]
+        self.model = futron_deep_net_keras_1('futron_model_01.keras')
+
+        # Sometimes input_shape is 3-tuple.  sometimes wrapped.
+        #input_shape=input_shape[0]
+        if type(input_shape)==list:
+            input_shape=input_shape[0]
+
+        # TODO: name this input shape, make sure it changes along with pastron
+        self.model.input_shapes = [(input_shape[0], input_shape[1], input_shape[2]*2,), ]
         self.model.load_or_init()
         print(self.model.model.summary())
 
@@ -263,43 +283,77 @@ class Futron:
     # -- after this point: training memtron
 
 
+    def _view_mems(self,mems):
+        for idx,m in enumerate(mems):
+            stats_help._print_object_info("mem"+str(idx),m)
+    #
+    # mem structure:
+    # each mem is meant to be x, y that goes directly into Futron predictor.
+
+    # so mems_stack_in is input memories for prediction.
+    # mems_stack_out is output prediction.
+
+    # there should be batch_size of both
 
     # convert from (regular python) arrays, to numpy arrays
     def mems_to_stack(self,mems):
         x = []
         y = []
+        m: object
         for m in mems:
 
             #print(m[0][0].shape)
-            if len(m[0][0].shape)==3:
+            in_mem = m[0]
+            if len(in_mem.shape) == 3:
                 pass
+                #in_mem = np.expand_dims(in_mem, axis=0)
+            else:
+                print("in_mem must be dim=3 ")
+                sys.exit(1)
             # input vector
-            x.append(np.concatenate(m[0], axis=3))
+            #print(m[0].shape)
+
+            # add batch dim
+            x.append(np.expand_dims(in_mem, 0)) #np.concatenate(m[0], axis=2))
+
+            out_mem=m[1]
+            if len(out_mem.shape) == 3:
+                pass
+                #in_mem = np.expand_dims(in_mem, axis=0)
+            else:
+                print("in_mem must be dim=3 ")
+                sys.exit(1)
 
             # output vector
-            outs=[]
-            for out in m[1]:
-                outs.append( out[:,:,8:12] ) # flames, bombs, bomb_blast_strength, bomb_life - 4 layers
-            y_fused = np.concatenate(outs, axis=1)
-            #y_fused = np.expand_dims(y_fused, axis=2)
+            out_mems=[]
+
+            # decide what is being predicted here
+            out_mems.append(out_mem[:,:,8:12] ) # flames, bombs, bomb_blast_strength, bomb_life - 4 layers
+
+            y_fused = np.concatenate(out_mems, axis=2)
+
+            # add batch dim
             y.append(np.expand_dims(y_fused, 0))
 
+        # axis0 is batch
         x_stack = np.concatenate(x, axis=0)
         y_stack = np.concatenate(y, axis=0)
         return x_stack, y_stack
 
 
 
-    def fetch_batch(self):
+    def fetch_batch(self,batch_size=32):
         # fetch samples
-        batch_size=32
         mems_raw = self.env_mem.sample(batch_size)
-        if not mems_raw: return None, None
+        if not mems_raw: print("no memories"); return None, None
 
         mems = [(rec[0],rec[2]) for rec in mems_raw]
         if mems==[]:
             print("no memories");
             return None, None
+
+        if False:
+            self._view_mems(mems)
 
         mems_stack_in, mems_stack_out  = self.mems_to_stack(mems)
         #print( mems_stack_in.shape, mems_stack_out.shape)
@@ -313,21 +367,31 @@ class Futron:
         print(self.model.model.summary())
 
         print("TRAINUP")
-        for iter in range(0,20):
+        for iter in range(0,100):
             print ('*** Itern ',iter)
-            x_all, y_all = self.fetch_batch()
+            x_all, y_all = self.fetch_batch(batch_size=1024)
+            print('fetched recs:',len(x_all))
 
+            stats_help._print_object_info('x_all',x_all)
+            stats_help._print_object_info('y_all',x_all)
+
+            x_all = np_tumbler_all_tensor2tensor(x_all,axes=(1,2,), concat_axis=0, flip_axis=2)
+            y_all = np_tumbler_all_tensor2tensor(y_all,axes=(1,2,), concat_axis=0, flip_axis=2)
+
+            print('tumbled recs:',len(x_all))
             # notice we are not keeping ANY samples out of training.
             # so we dont have proper validation, no protection from overfitting.
-            x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all)
+            x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all,)
             # kn.create_model()
             # kn.compile()
-            self.model.fit(x_train, y_train, x_test, y_test)
+
+            self.model.fit(x_train, y_train, x_test, y_test, )
             self.model.eval(x_test, y_test)
 
         print("SAVING")
         self.model.save()
 
+        # randomly look to try to find one record, that has some bombs/flames
         z=None
         tries=0
         while z is None:
@@ -349,11 +413,17 @@ class Futron:
         print("ypred")
         print(ypred)  # [layer][row])
 
-        row_labels = ['Fog', 'SELF', 'ENEMY', 'ALLY',
-                      'Wood', 'Rigid', 'Kick', 'ExtraBomb',
-                      'Flames', 'Bomb',
-                      'bomb_blast_strength', 'bomb_life', 'AUX']
 
+        print('Before')
+        obs_transformer._inspect_layered_obs(z,[8,9],small=False,dim=4)
+
+        print('After - True')
+        obs_transformer._inspect_layered_obs(zy,[0,1,2,3],small=False,dim=4,layer_kind='futron')
+
+        print('After -Futron predicted')
+        obs_transformer._inspect_layered_obs(ypred,[0,1,2,3],small=False,dim=4,layer_kind='futron')
+
+        '''
         for row in range(0,FUTRON_LAYERS_OUT): #range(0, 13):
             print('----------------------------')
             np.set_printoptions(precision=2)
@@ -366,11 +436,10 @@ class Futron:
                 print(np.round(ypred[ 0, :, :, row]))
                 print("Actual")
                 print(zy[ 0, :, :, row])  # [layer][row])
+        '''
 
 
-
-
-
+'''
 
 class ContextFreePompredictor:
     example_obs = None
@@ -400,7 +469,7 @@ class ContextFreePompredictor:
         for m in mems:
 
             # input vector
-            x.append(np.concatenate(m[0], axis=3))
+            x.append(m[0]) #np.concatenate(m[0], axis=3))
 
             # output vector
             outs=[]
@@ -413,7 +482,6 @@ class ContextFreePompredictor:
         x_stack = np.concatenate(x, axis=0)
         y_stack = np.concatenate(y, axis=0)
         return x_stack, y_stack
-
 
 
     def fetch_batch(self):
@@ -611,7 +679,7 @@ class ContextualPompredictor:
                 print("Actual")
                 print(zy[ 0, :, :, row])  # [layer][row])
 
-
+'''
 
 
 
@@ -643,10 +711,14 @@ class Rememberator():
         pass
 
 
+# Pastron: simple enough, implemented directly in memtron
+# Futron: more complexity, made an class for it
+# Remeberator: tbd
 
 
-HISTRON = True
-HIST_LEN = 2
+PASTRON = True
+PAST_STORE_LEN = 4  # how long an obs history to store in memory store? can be longer
+PAST_OUT_LEN = 2    # how long an obs history to output from memtron (input to other models)? can be shorter.
 REMEMBERATOR = False
 FUTRON = True
 FUTRON_PREDICT = False
@@ -654,13 +726,22 @@ FUTRON_PREDICT = False
 from gym import spaces
 
 
+# Pastron 
+
+from pommerman import pomsettings
+
+
 # make an env
 class Memtron():
     example_obs = None
-    pastron_stack = None   # Pastron stack
-    prev_obs=None
 
-    def __init__(self, obs_in_shape):
+    pastron_stack_store = None    # Pastron stack as arrays.  Stores up to PAST_STORE_LEN items.
+    pastron_np_out = None       # numpy version of currentpastron stack
+
+    pastron_prev_stack_store=None # last iteration's pastron stack
+    pastron_prev_np_out=None    # last iteration's pastron stack as single np array
+
+    def __init__(self, obs_in_shape,futron_storage_key='futron_storage'):
         '''
         self.action_space = self.inner_env.action_space
         #self.observation_space = self.inner_env.observation_space
@@ -672,23 +753,18 @@ class Memtron():
 
         print( '     --------------------------------------------------')
         print('')
-        print( '     (-(-_(-_-)_-)-)      MEMTRON     (-(-_(-_-)_-)-)  ')
+        print( '     (-(-_(-_-)_-)-)      memtron     (-(-_(-_-)_-)-)  ')
         print('')
         print( '     --------------------------------------------------')
 
-        if HISTRON:
-            self.pastron_stack = []
-            for i in range(0, HIST_LEN):
-                #print(self.obs_in_shape)
-                #pp(self.obs_in_shape)
-                it = np.zeros(self.obs_in_shape)
-                self.pastron_stack.append(it)
+        if PASTRON:
+            self._reset_pastron()
 
         if REMEMBERATOR:
             self.rememberator = Rememberator(self.obs_in_shape)
         if FUTRON:
-            input_shapes = [(obs_in_shape[0], obs_in_shape[1], obs_in_shape[2]*HIST_LEN,), ]
-            self.futron = Futron(input_shapes)
+            input_shapes = [(obs_in_shape[0], obs_in_shape[1], obs_in_shape[2]*PAST_OUT_LEN,), ]
+            self.futron = Futron(input_shapes,futron_storage_key)
 
 
     def _memerate(self, obs):
@@ -700,12 +776,39 @@ class Memtron():
         stack = []
 
         # add to recent memory stack
-        if HISTRON:
-            _prev_last_obs = copy.deepcopy(self.pastron_stack)
-            self.pastron_stack.append(obs)
-            self.pastron_stack.pop(0)
+        if PASTRON:
+            self.pastron_prev_stack_store = copy.deepcopy(self.pastron_stack_store)
+            self.pastron_prev_np_out = copy.deepcopy(self.pastron_np_out)
 
-            stack.append( obs_arraystack_fuse(self.pastron_stack))
+            DBG_MEM=False
+            if DBG_MEM:
+                print(' self.pastron_stack_store BEFORE')
+                for idx,s in enumerate(self.pastron_stack_store):
+                    print(idx)
+                    obs_transformer._inspect_layered_obs(s,[19])
+
+            self.pastron_stack_store.append(obs)
+
+            if DBG_MEM:
+                print(' self.pastron_stack_store MODDLE')
+                for idx,s in enumerate(self.pastron_stack_store):
+                    print(idx)
+                    obs_transformer._inspect_layered_obs(s,[19])
+
+
+            if len(self.pastron_stack_store)>PAST_STORE_LEN:
+                self.pastron_stack_store.pop(0)
+
+            if DBG_MEM:
+                print(' self.pastron_stack_store AFTER')
+                for idx,s in enumerate(self.pastron_stack_store):
+                    print(idx)
+                    obs_transformer._inspect_layered_obs(s,[19])
+
+            # limit np output to PAST_OUT_LEN
+            self.pastron_np_out = obs_arraystack_fuse(self.pastron_stack_store[-1*PAST_OUT_LEN:])
+            stack.append( self.pastron_np_out )
+
         else:
             stack.append(self.obs)
 
@@ -722,13 +825,24 @@ class Memtron():
 
 
         stacked_obs = obs_arraystack_fuse(stack)
-        return stacked_obs #, _prev_last_obs
+        return stacked_obs
 
+
+    def _reset_pastron(self):
+        if PASTRON:
+            print("RESET PASTRON")
+            import traceback
+            traceback.print_stack()
+
+            self.pastron_stack_store = [np.zeros(self.obs_in_shape) for i in range(0, PAST_STORE_LEN)]
+            self.pastron_np_out = obs_arraystack_fuse(self.pastron_stack_store[0:PAST_OUT_LEN])
+
+            self.pastron_prev_stack_store = copy.deepcopy(self.pastron_stack_store)
+            self.pastron_prev_np_out = copy.deepcopy(self.pastron_np_out)
 
 
     def _episode_reset(self):
-        if HISTRON:
-            self._last_obs = [np.zeros(self.obs_in_shape) for i in range(0, HIST_LEN)]
+        self._reset_pastron()
 
         if REMEMBERATOR:
             self.rememberator.reset(self.obs_in_shape)
@@ -737,15 +851,35 @@ class Memtron():
             sample = self.futron.fetch_batch()[0]
 
 
-    def _remember_transition(self,prev_obs,action,obs,r,done,glob_obs):
-        if FUTRON:
-            self.futron.env_mem.store(prev_obs, action, obs, r, done, glob_obs)
+    def _remember_transition(self,action,obs,r,done):
+        import multiprocessing
+        import os
 
-        #   could do multistep prediction
-        # action reward_time_machine = train_predictor(action, self._prev_last_obs -> obs, reward)
+        nm = multiprocessing.current_process().name
+        pid = os.getpid()
+        print('Remember from process:',nm,'PID:',pid,'memtron:',self)
+        if FUTRON:
+            global_obs=None
+            agent_obs_raw=None
+            if hasattr(pomsettings.pomset,'global_obs_raw'):
+                global_obs=pomsettings.pomset.global_obs_raw
+            if hasattr(pomsettings.pomset, 'agent_obs_raw'):
+                agent_obs_raw=pomsettings.pomset.agent_obs_raw
+            #print(global_obs)
+            #print(agent_obs_raw)
+
+            for k in ['position','blast_strength','can_kick','teammate','ammo','enemies','step_count']:
+                global_obs[k]=agent_obs_raw[k]
+
+            ot = obs_transformer.ObsTransformer()
+            global_obs_layered = ot.featurize_partial(global_obs)
+
+            self.futron.env_mem.store( self.pastron_prev_np_out, action, obs, r, done, global_obs_layered['allboards'], self.pastron_prev_stack_store, agent_obs_raw['step_count'])
+            # what do we really want to store from past?
 
 from stable_baselines.common.vec_env.base_vec_env import VecEnv, VecEnvWrapper
 from stable_baselines.common.vec_env.subproc_vec_env import SubprocVecEnv
+
 
 
 class MemtronEnv(Memtron):
@@ -794,11 +928,11 @@ class MemtronEnv(Memtron):
 
         output_layers=0
 
-        pastron_layers = input_shape_tuple[2] * HIST_LEN
+        pastron_layers = input_shape_tuple[2] * PAST_OUT_LEN
         output_layers += pastron_layers
 
         if FUTRON_PREDICT:
-            output_layers += self.futron.layers
+            output_layers += self.futron.layer_count
 
         return output_layers
 
@@ -810,20 +944,38 @@ class MemtronEnv(Memtron):
 
 
     def step(self, action):
-        agent_obs, terminal, agent_reward, info = self.inner_env.step(action)
+        agent_obs,  agent_reward, terminal, info = self.inner_env.step(action)
+
+        stats_help._print_object_info('agent_obs',agent_obs)
+        stats_help._print_object_info('agent_reward',agent_reward)
+        stats_help._print_object_info('terminal',terminal)
+        stats_help._print_object_info('info',info)
+
         # agent_obs is not featurized..
 
-        glob_obs=None # TODO:
-        self._remember_transition( self.prev_obs, action, agent_obs, agent_reward, terminal, glob_obs )
+        # also store this transition
+        self._remember_transition( action, agent_obs, agent_reward, terminal )
+
+        # agent_obs is not layerized yet. it must be.
+        # agent_obs should come in layerized?
+        # the layerization strategy is a separate decision.
+
         mem_obs =  self._memerate(agent_obs)
-        # does it get reset if terminal=True?
+
         if terminal: self._episode_reset()
 
-        return mem_obs, terminal, agent_reward, info
+        return mem_obs, agent_reward, terminal, info
 
 import sys
 
+from pommerman import obs_transformer
+
 if __name__ == "__main__":
     print("MAIN")
-    futron = Futron()
+
+    example_obs = obs_transformer.ObsTransformer.load_obs()
+    example_obs = obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
+    obs_shape = example_obs.shape
+    print(obs_shape)
+    futron = Futron(obs_shape)
     futron.train_step()

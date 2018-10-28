@@ -43,6 +43,8 @@ import tensorflow.contrib.eager as tfe
 from pommerman.cli.cliutil import *
 
 
+import pommerman.obs_transformer
+
 import pommerman.memtron
 
 import hashlib
@@ -124,6 +126,8 @@ def main():
             if not found_training_agent:
                 training_agent_factory = agent
                 env.set_training_agent(agent.agent_id)
+                pomsettings.pomset.training_agent_index = agent.agent_id
+                print('Write: Training agent is: ',pomsettings.pomset.training_agent_index)
                 training_agent=agent
                 found_training_agent=True # only do this once
 
@@ -159,10 +163,10 @@ def main():
     env = Monitor(env, log_dir, allow_early_resets=True)
     base_env = env
 
-    ENABLE_MEMTRON=False
+    ENABLE_MEMTRON=True # this should really be a setting on the specific agent, not hardcoded into the training system
     if ENABLE_MEMTRON:
-        example_obs = ObsTransformer.load_obs()
-        example_obs = ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
+        example_obs = pommerman.obs_transformer.ObsTransformer.load_obs()
+        example_obs = pommerman.obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
         obs_shape = example_obs.shape
         memtron_env = pommerman.memtron.MemtronEnv(env, obs_shape)
 

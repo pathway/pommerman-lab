@@ -4,7 +4,7 @@ from tensorforce.contrib.openai_gym import OpenAIGym
 import json
 
 from pommerman.agents.agentlibs import *
-
+import pommerman.obs_transformer
 
 def save_agent(agent,agentlabel):
 	print("Saving agent ",agentlabel)
@@ -160,7 +160,7 @@ class WrappedEnv(OpenAIGym):
 		self.action_space = self.gym.action_space               # TODO: return only single space
 		# self.observation_space = self.gym.observation_space     # TODO: return only single space
 
-		self.observation_space = ObsTransformer.obs_space_shape_detailed()
+		self.observation_space = pommerman.obs_transformer.ObsTransformer.obs_space_shape_detailed()
 
 		self.reward_range = self.gym.reward_range               # TODO: return only single space
 		self.metadata = self.gym.metadata               # TODO: return only single space
@@ -209,6 +209,8 @@ class WrappedEnv(OpenAIGym):
 
 from .. import pomsettings
 
+from .. import obs_transformer
+
 class TransformedEnv(WrappedEnv):
 
 	def __getattr__(self, attr):
@@ -241,8 +243,12 @@ class TransformedEnv(WrappedEnv):
 	def step(self,action):  # single-agent step
 		agent_state, terminal, agent_reward, info = self.execute(action)
 
+		# save raw state
+		pomsettings.pomset.agent_obs_raw = agent_state
+
 		# this ObsTransformer is also an env filter...
-		state = ObsTransformer.featurize_partial(agent_state)
+		state = pommerman.obs_transformer.ObsTransformer.featurize_partial(agent_state)
+
 		state = state['allboards']
 
 		return state, agent_reward, terminal,  info
@@ -260,8 +266,12 @@ class TransformedEnv(WrappedEnv):
 
 		obs = self.gym.get_observations()
 
-		global_obs = self.gym.observations_complete
-		pomsettings.pomset.global_obs = global_obs
+		'''
+		ot=obs_transformer.ObsTransformer()
+		global_obs_raw = self.gym.observations_complete
+		global_obs_layered = ot.featurize_global_board(global_obs_raw)
+		pomsettings.pomset.global_obs_layered = global_obs_layered
+		'''
 
 		#print(' --- obs ------')
 		#print(obs)
@@ -304,7 +314,7 @@ class TransformedEnv(WrappedEnv):
 	def reset(self):
 		obs = self.gym.reset()
 		agent_obs = obs[self.gym.training_agent]
-		obs = ObsTransformer.featurize_partial(agent_obs)
+		obs = pommerman.obs_transformer.ObsTransformer.featurize_partial(agent_obs)
 		obs = obs['allboards']
 
 		#agent_obs = self.gym.featurize(obs[self.gym.training_agent])

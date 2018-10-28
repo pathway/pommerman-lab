@@ -1,3 +1,27 @@
+```
+# run or train agent
+python CIRRIC_indiv.py pommeteam41 EVAL_REND 0 0.0004 50
+python CIRRIC_indiv.py pommeteam41 EVAL 0 0.0004 50
+python CIRRIC_indiv.py pommeteam41 TRAIN 0 0.0004 50
+
+# directly run
+./runloop_*
+python train_tf_...
+
+# train memtron futron
+python -m pommerman.memtron
+
+# handle redis queues from memtron
+python redis_status.py all
+python redis_status.py item
+redis-cli "cmd"
+
+
+# build docker
+./BUILD_DOCKER.sh
+
+```
+
 # Playground
 
 > First time? check out our [website](https://www.pommerman.com) for more information,

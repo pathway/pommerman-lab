@@ -19,6 +19,7 @@ from .. import graphics
 from .. import utility
 import random
 
+from .. import pomsettings
 
 class Pomme(gym.Env):
     '''The base pommerman env.'''

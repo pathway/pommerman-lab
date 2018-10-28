@@ -14,6 +14,7 @@ import os
 from tensorforce.execution import Runner
 import tensorforce
 
+import pommerman.obs_transformer
 
 import gym
 import stable_baselines
@@ -26,8 +27,10 @@ import tensorflow as tf
 import time
 from stable_baselines.bench import Monitor
 
+from ..agents import simple_agent
 
-ENABLE_MEMTRON=False
+
+ENABLE_MEMTRON=True
 
 
 
@@ -252,7 +255,6 @@ class StableBaselinesBridgedAgent_Pomm(object):
     modelfile = ''
 
     def reset(self):
-        self._prev_obs = None
         pass
 
     '''
@@ -262,7 +264,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
         with the reward.
     '''
     def featurize(self,states):
-        ot = ObsTransformer()
+        ot = pommerman.obs_transformer.ObsTransformer()
         self._states = ot.obs_preproc_strategy(states)
         return self._states
 
@@ -332,7 +334,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
             print(' __ Train mode ______________________________________________________________________ ')
 
-            obs_shape=ObsTransformer.obs_space_shape()
+            obs_shape=pommerman.obs_transformer.ObsTransformer.obs_space_shape()
 
             self.episode_reward_mean = self.agent.inner_agent.learn(log_interval=100000,total_timesteps=num_timesteps, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
 
@@ -348,14 +350,14 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             print(' === Eval mode ===')
 
             if REDIS:
-                rq = redislib.redpom_q()
+                rq_perf = redislib.redpom_q('perfq1')
             #self.agent.env.envs[0].env.gym.model._end_if_training_agent_dies=False
             obs = self.agent.env.reset()
 
 
-            if ENABLE_MEMTRON:
-                if not self.memtron:
-                    self.memtron = Memtron(obs.shape)
+            #if ENABLE_MEMTRON:
+            #    if not self.memtron:
+            #        self.memtron = Memtron(obs.shape)
 
             step_r=[]
             ep_r=[]
@@ -379,20 +381,19 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
 
                 # am NOT using act here!!
-                action, _states = self.agent.inner_agent.predict(obs,deterministic=False)
-
+                if IMPOSTER:
+                    obs = pomsettings.pomset.agent_obs_raw
+                    action = [ self.agent.imposter_agent.act(obs, action_space=self.agent.env.action_space) ]
+                else:
+                    action, _states = self.agent.inner_agent.predict(obs,deterministic=False)
 
                 # submit actions to env
                 obs, rewards, dones, info = self.agent.env.step(action)
                 step_r.append(rewards[0])
 
-                if hasattr(pomsettings.pomset,'global_obs'): glob_obs= pomsettings.pomset.global_obs
-                else: glob_obs=None
-
-                #self.memtron._remember_transition(_prev_last_obs, action, obs, rewards[0], dones[0], glob_obs)
                 # ingest this transition
 
-                team_mode = 'TEAM'
+                team_mode = 'INDIV'
 
                 if dones[0]:
 
@@ -416,7 +417,6 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                             elif my_id in info[0]['winners'] and i['result']== constants.Result.Win: k='win'
                             elif my_id not in info[0]['winners'] and i['result']== constants.Result.Win: k='lose'
 
-                        res[my_id][k] = 1
 
 
                         ee = self.agent.env # vecenv
@@ -436,7 +436,8 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
                     if REDIS:
                         # send to redis q
-                        rq.enq('eval',res)
+                        #rq_perf.enq(res)
+                        pass
 
                     total_res = scoreboard.add( total_res, res )
                     print(total_res)
@@ -459,7 +460,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
         if False: # REDIS:
             while True:
-                q = rq.deq('eval')
+                q = rq_perf.deq()
                 if not q: break
                 print(q)
 
@@ -488,6 +489,8 @@ import os
 
 from .. import memtron
 
+IMPOSTER=True
+
 class StableBaselinesAgentFactory(BaseAgent):
     agent_image = 'agent-sbl'
 
@@ -495,7 +498,7 @@ class StableBaselinesAgentFactory(BaseAgent):
     learner = True
     sbl_agent = None
     algorithm = None
-    _prev_obs = None
+
 
     #memtron = None
 
@@ -503,6 +506,8 @@ class StableBaselinesAgentFactory(BaseAgent):
         super(StableBaselinesAgentFactory, self).__init__(character)
         self.algorithm = algorithm
 
+        if IMPOSTER:
+            self.imposter_agent = simple_agent.SimpleAgent()
         '''
         global the_env
         lr=0.0005
@@ -521,11 +526,21 @@ class StableBaselinesAgentFactory(BaseAgent):
 
 
     def featurize(self,states):
-        ot = ObsTransformer()
+        ot = pommerman.obs_transformer.ObsTransformer()
         self._states = ot.obs_preproc_strategy(states,'board_3d')
         return self._states
 
+
     def act(self, states, deterministic=False, action_space=None):
+        if IMPOSTER:
+            return self.imposter_agent.act( states )
+        obs = self.featurize(states)
+        action, _states = self.sbl_agent.inner_agent.predict(obs, deterministic=deterministic)
+        return action
+
+
+    def _master_act(self, states, deterministic=False, action_space=None):
+
         obs = self.featurize(states)
 
         #if not hasattr(self, 'memtron'):
@@ -536,8 +551,9 @@ class StableBaselinesAgentFactory(BaseAgent):
             print('ACT self:',self, self.__repr__() ,'PID:',os.getpid())
             print('ACT self.sbl_agent:',self.sbl_agent, self.sbl_agent.__repr__() ,'PID:',os.getpid())
             print('ACT self.sbl_agent.inner_agent:',self.sbl_agent.inner_agent, self.sbl_agent.inner_agent.__repr__() ,'PID:',os.getpid())
+
+        # this is a proxy agent -- call the original agent instead
         action, _states = self.sbl_agent.inner_agent.predict(obs, deterministic=deterministic)
-        self._prev_obs = obs
 
         return action
 
@@ -582,25 +598,49 @@ class StableBaselinesAgentFactory(BaseAgent):
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1,
                           tensorboard_log=log_dir, learning_rate=lr)
 
-        if self.algorithm == "ppo":
-            policy_net = FeedForwardPolicy3
-            self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
-            self.sbl_agent.inner_agent = PPO2(policy_net, env, verbose=1,tensorboard_log=log_dir, learning_rate=lr )
-            self.sbl_agent.factory = self
-            if 0:
-                print('self.sbl_agent.inner_agent PPO2 CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())
+        if self.algorithm in ["ppo","lstm1"]:
 
-        if self.algorithm == "lstm1":
-            policy_net = RecurPolicy3
+            policies={ 'ppo':FeedForwardPolicy3, "lstm1": RecurPolicy3,}
+
+            policy_net = policies[self.algorithm]
+
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
-            GPU_MULT=1
-            self.sbl_agent.inner_agent = PPO2(policy_net, env, n_steps=128, nminibatches=4*GPU_MULT, noptepochs=4*GPU_MULT, verbose=1,tensorboard_log=log_dir, learning_rate=lr )
+
+            train_regime='middle1'
+            if train_regime=='norm':
+                n_steps=128
+                nminibatches=4
+                noptepochs=4
+            if train_regime == 'middle1':
+                n_steps = 64
+                nminibatches = 4
+                noptepochs = 4
+            elif train_regime=='hyper1':
+                GPU_MULT = 1
+                n_steps=16
+                nminibatches=4
+                noptepochs=4*10
+            elif train_regime=='mini1':
+                GPU_MULT = 1
+                n_steps=16
+                nminibatches=4
+                noptepochs=4
+            elif train_regime=='mega1':
+                n_steps=512
+                nminibatches=1
+                noptepochs=1
+
+            self.sbl_agent.inner_agent = PPO2(policy_net, env, n_steps=n_steps, nminibatches=nminibatches, noptepochs=noptepochs, verbose=1,tensorboard_log=log_dir, learning_rate=lr )
             self.sbl_agent.factory = self
             if 0:
-                print('self.sbl_agent.inner_agent LSTM CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())
+                print('self.sbl_agent.inner_agent CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())
+
 
         # TODO: not clear if this is needed
         #self.sbl_agent.inner_agent.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,42))
+
+        if IMPOSTER:
+            self.sbl_agent.imposter_agent = self.imposter_agent
 
         self.set_env(env)
         self.sbl_agent.lr = lr
@@ -609,6 +649,59 @@ class StableBaselinesAgentFactory(BaseAgent):
         return self.sbl_agent
 
     def set_env(self, env):
-        self.sbl_agent.env = env
-        self.sbl_agent.inner_agent.env = env
+        if hasattr(self,'sbl_agent') and self.sbl_agent is not None:
+            self.sbl_agent.env = env
+        if hasattr(self.sbl_agent,'inner_agent'):
+            self.sbl_agent.inner_agent.env = env
 
+
+def start_server():
+    context = zmq.Context()
+    socket = context.socket(zmq.REP)
+    socket.bind("tcp://*:5555")
+    count = 0
+
+    while True:
+        count += 1
+        #  Wait for next request from client
+        message = socket.recv_string()
+        print("Received request: {} {}".format(message, count))
+        #  Do some 'work'
+        time.sleep(1)
+        #  Send reply back to client
+        socket.send_string("{} {} {}".format(label, message, count))
+
+
+'''
+Crazy distributed designs.
+
+GOALS
+0) fix the "sbl_agent is None" error whenever I try to include learning agent as opponent
+1) reduce the number of tf sessions required (and thus memory)
+
+
+Concept options
+---------------
+
+- agent code contains server code
+    - code is all together
+
+- docker or http agent contains opponent
+    - better prep for tournament
+    - all the vecenvs can share a single opponent that way
+
+
+-----
+
+PLAN01 
+- initialize creates a server. This only happens on main process, and only after children are kicked off.
+- act just calls the server. So all child process actors use main process agent.
+- learn works as usual.
+
+Problem: The learner is fully busy with learning loop.
+So actor server has to be ANOTHER process.
+
+PLAN02
+- completely different classes for actor and learner
+
+'''

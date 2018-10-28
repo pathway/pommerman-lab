@@ -105,7 +105,7 @@ AttributeError: 'NoneType' object has no attribute 'inner_agent'
     if mode=='TRAIN_REM2':
         cmds += ["--mode=TRAIN","--procs=2" ]
     if mode=='TRAIN_REM' or mode=='TRAIN':
-        cmds += ["--mode=TRAIN","--procs=70" ]
+        cmds += ["--mode=TRAIN","--procs=50" ]
 
     if opt_wood:
         cmds += ["--num_rigid=36","--num_wood=36","--num_items=20",]
@@ -201,8 +201,8 @@ class murder_regime:
 
             #choices = ['PommeFFACompetitionFastPO-v0', 'PommeFFAPO-v1','PommeTeamCompetition-v0']
             #weights = [0.50, 0.25, 0.25]
-            env_label = 'PommeTeamCompetition-v0'   #weighted_choice(choices,weights)
-            #env_label = 'PommeFFACompetitionFastPO-v0'   #weighted_choice(choices,weights)
+            #env_label = 'PommeTeamCompetition-v0'   #weighted_choice(choices,weights)
+            env_label = 'PommeFFACompetitionFastPO-v0'   #weighted_choice(choices,weights)
 
             # do we need to both:
             # track performance under specific current reward signal
