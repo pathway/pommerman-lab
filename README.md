@@ -1,4 +1,5 @@
 ```
+
 # run or train agent
 python CIRRIC_indiv.py pommeteam41 EVAL_REND 0 0.0004 50
 python CIRRIC_indiv.py pommeteam41 EVAL 0 0.0004 50
@@ -16,9 +17,10 @@ python redis_status.py all
 python redis_status.py item
 redis-cli "cmd"
 
-
-# build docker
+# docker
 ./BUILD_DOCKER.sh
+./PLAY_DOCKER.sh
+./EDIT_DOCKER.sh
 
 ```
 
