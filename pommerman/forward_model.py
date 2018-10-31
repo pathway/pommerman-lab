@@ -10,6 +10,28 @@ import copy
 
 from .agents.agentlibs import *
 
+
+def parse_reward_string(str):
+    # str="0.25*survival-time+0.5*valid_anxious+0.05*std"
+    # return like [ ('survival-time', 0.25), ('valid_anxious', 0.5), ('std', 0.05), ]
+
+    parts = str.split("+")
+    #print(parts)
+
+    facts=[]
+
+    for part in parts:
+        pair = part.split("*")
+        #print(pair)
+        factor = float(pair[0])
+        label = pair[1]
+
+        facts.append( (label,factor))
+
+    #print(facts)
+    return facts
+
+
 class ForwardModel(object):
     """Class for helping with the [forward] modeling of the game state."""
 
@@ -110,9 +132,16 @@ class ForwardModel(object):
             global_obs = self.get_observations_complete(
                 board, agents, bombs, is_partially_observable=False, agent_view_size=10)
 
+            '''
             import pomsettings
-            pomsettings.pomset.global_obs = global_obs
+            pomsettings.pomset.global_obs_raw = global_obs
 
+            ot = obs_transformer.ObsTransformer()
+            global_obs_layered = ot.featurize_global_board(global_obs)
+            pomsettings.pomset.global_obs_layered = global_obs_layered
+            '''
+
+            # memtron.memerate
 
             reward = self.get_rewards(agents, game_type, step_count, max_steps)
             done = self.get_done(agents, game_type, step_count, max_steps,
@@ -254,6 +283,7 @@ class ForwardModel(object):
                     else:
                         # failed to bomb
                         self._track_agent_actions_invalid[agent.agent_id][constants.Action.Bomb.value] += 1
+                        #print('FWDMOD invalid: bomb')
 
             else:
                 vld = utility.is_valid_direction(curr_board, position, action)
@@ -262,6 +292,7 @@ class ForwardModel(object):
                     self._track_agent_actions_exec[agent.agent_id][action] += 1
                 else:
                     self._track_agent_actions_invalid[agent.agent_id][action] += 1
+                    #print('FWDMOD invalid: move')
 
         #print(self._track_agent_actions_invalid)
 
@@ -901,6 +932,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['valid_anxious']['R_FACTOR_TICK_SURVIVAL'] = 0.001
         rs['valid_anxious']['R_FACTOR_ATTEMPTS'][0] = -0.001
 
+        rs['bombman'] = get_rs()
+        rs['bombman']['R_FACTOR_ATTEMPTS'][5] = 0.001
 
         rs['murder'] = get_rs()
         rs['murder']['R_FACTORS_EXTRA']['kill_enemy'] = 0.25
@@ -965,7 +998,17 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         #sub_rewards_factors={ ('survival-time',0.0),('std',0.2),('woodburn',0.4),('theydie',0.3),('woodburn',0.4) }
         #sub_rewards_factors={ ('kickcool',0.6),('woodburn',0.4), }
         #sub_rewards_factors={ ('kickcool',0.3),('woodburn',0.3),('std',0.4), }
-        sub_rewards_factors={ ('survival-time',1.0), }
+
+        #rew_str = "0.25*survival-time+0.5*valid_anxious+0.05*std"
+
+
+        rew_str = "0.5*survival-time"
+        #rew_str = "0.5*woodburn+0.25*valid_anxious+0.25*theydie"
+
+        sub_rewards_factors = parse_reward_string(rew_str)
+        # this parsing and printing happens on every single step....
+
+        #print('sub_rewards_factors',sub_rewards_factors)
         ag_subrewards=defaultdict(float)
 
         for ag in range(0, len(agents)):

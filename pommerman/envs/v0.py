@@ -192,6 +192,13 @@ class Pomme(gym.Env):
             self._is_partially_observable, self._agent_view_size,
             self._game_type, self._env)
 
+        import stats_help
+
+        training_agent_index = pomsettings.pomset.training_agent_index
+        #print('Read: Training agent is: ', pomsettings.pomset.training_agent_index)
+        #stats_help._print_object_info('obs',self.observations)
+        pomsettings.pomset.agent_obs_raw = self.observations[training_agent_index]
+
         for obs in self.observations:
             obs['step_count'] = self._step_count
 
@@ -199,6 +206,8 @@ class Pomme(gym.Env):
             self._board, self._agents, self._bombs,
             10, True,
             self._game_type, self._env)
+
+        pomsettings.pomset.global_obs_raw = self.observations_complete
 
         return self.observations
 

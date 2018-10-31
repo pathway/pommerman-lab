@@ -35,8 +35,8 @@ from statistics import mean
 from stable_baselines.bench import Monitor
 from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnvWrapper, VecEnv, DummyVecEnv
 
-import tensorflow as tf
-import tensorflow.contrib.eager as tfe
+#import tensorflow as tf
+#import tensorflow.contrib.eager as tfe
 
 #client = docker.from_env()
 
@@ -52,6 +52,9 @@ def file_hash(fn):
     return hashlib.md5(open(fn,'rb').read()).hexdigest()
 
 from kaleidoscope_env import KaleidoscopeVecEnv
+
+import tensorflow as tf
+tf.Session(config=tf.ConfigProto(log_device_placement=True))
 
 
 def main():
@@ -177,8 +180,8 @@ def main():
         # SubprocVecEnv initialization includes cloudpickling the env and sending that to workers.
         # Note agents are not properly constructed yet.
         #env = DummyVecEnv([lambda: base_env ]) # single-proc if we are rendering
-        env = SubprocVecEnv()  # The algorithms require a vectorized environment to run
-        env.initialize([lambda: base_env ] * NUM_PROCS) # split out initialization just in case, doesnt help
+        env = SubprocVecEnv([lambda: base_env ] * NUM_PROCS)  # The algorithms require a vectorized environment to run
+        #env.initialize() # split out initialization just in case, doesnt help
     else:
         env = DummyVecEnv([lambda: base_env ]) # single-proc if we are rendering
 
@@ -196,8 +199,8 @@ def main():
         a.initialize(env, lr)  # DUMMY ENV to be replaced...
 
         if a.learner:  # assume only 1 agent has learner=True
-            if not a.file_path:
-                a.set_file(agent_pickle)
+            if not a.folder:
+                a.set_folder(agent_folder)
 
             dir = agent_folder + '/'
             cwd = os.getcwd()
@@ -211,7 +214,7 @@ def main():
                 print(e)
 
             # ANOTHER tf.sess is started here once for each learning agent... inside PPO2.load
-            a.sbl_agent.pom_load_model(a.file_path)    # Load should be in top level agent class, not inner class
+            a.sbl_agent.pom_load_model(a.folder)    # Load should be in top level agent class, not inner class
             a.sbl_agent.inner_agent.set_learning_rate(lr)
             a.set_env( env )
 

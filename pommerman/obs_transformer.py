@@ -163,7 +163,7 @@ class ObsTransformer(object):
         layer['aux__steps_chunk25']= np.full_like(board,dtype=np.float32, fill_value=(float(full_obs['step_count'])//25)/32.0 ) # 0 to 10; 32*25 = 800 which is max_steps
         layer['aux__steps_mod25']= np.full_like(board,dtype=np.float32, fill_value=(float(full_obs['step_count']) % 25)/24.0 ) # 0 to 10
 
-        print('STEP COUNT:',full_obs['step_count'])
+        #print('STEP COUNT:',full_obs['step_count'])
 
         # Funky aux layer special values -- dont like
         '''
@@ -189,6 +189,11 @@ class ObsTransformer(object):
     def layer_keys_futron():
         return  [
                   'Flames', 'Bomb', 'bomb_blast_strength','bomb_life',
+                  ]
+    @staticmethod
+    def layer_keys_futron22():
+        return  [
+                  'Flames0', 'Bomb0', 'Flames1', 'Bomb1',
                   ]
 
 
@@ -394,13 +399,14 @@ class ObsTransformer(object):
 import stats_help
 
 #layer:-1 = all, n=single layer, [2,6,7]=few layers
-def _inspect_layered_obs(obs, layer=-1, dim=3, small=True,layer_kind='agent'):
+def _inspect_layered_obs(obs, layer=-1, dim=3, small=True,offset=0,layer_kind='agent'):
 
     stats_help._print_object_info('_inspect_layered_obs', obs)
 
     if layer_kind=='agent': keys = ObsTransformer.layer_keys_agent()
-    if layer_kind=='futron': keys = ObsTransformer.layer_keys_futron()
-
+    elif layer_kind=='futron': keys = ObsTransformer.layer_keys_futron()
+    elif layer_kind=='futron22': keys = ObsTransformer.layer_keys_futron22()
+    else: print('_inspect_layered_obs: unknown layer_kind')
     rng=range(0, len(keys))
     if layer!=-1:
         if type(layer)==list:
@@ -411,9 +417,9 @@ def _inspect_layered_obs(obs, layer=-1, dim=3, small=True,layer_kind='agent'):
         print(lay, keys[lay])
         with np.printoptions(precision=3, suppress=True):
             if small:
-                if dim==3:print(obs[3:8, 3:8, lay])
-                if dim==4:print(obs[0, 3:8, 3:8, lay])
+                if dim==3:print(obs[3:8, 3:8, lay+offset])
+                if dim==4:print(obs[0, 3:8, 3:8, lay+offset])
             else:
-                if dim==3:print(obs[:, :, lay])
-                if dim==4:print(obs[0, :, :, lay])
+                if dim==3:print(obs[:, :, lay+offset])
+                if dim==4:print(obs[0, :, :, lay+offset])
 

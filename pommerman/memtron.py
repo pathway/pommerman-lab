@@ -1,7 +1,33 @@
 import numpy as np
 from pprint import pprint as pp
 
+import keras.backend as K
+
+#import tensorflow as tf
+#tf.Session(config=tf.ConfigProto(log_device_placement=True))
+
+'''
+
+config = K.tf.ConfigProto()
+config.gpu_options.allow_growth = True
+session = K.tf.Session(config=config)
+'''
+
 REDIS = True
+REDIS_READ = True and REDIS
+REDIS_WRITE = False and REDIS
+
+
+import os
+import zmq
+import sys
+import threading
+import time
+from random import randint, random
+
+
+
+tf_device='/cpu:0'
 
 try:
     from . import redislib
@@ -71,12 +97,17 @@ class deep_net_keras:
             return None
 
     def save(self):
-        self.model.save(self.filepath)
+        self.compile()
+        self.model.save(self.filepath, overwrite=True, include_optimizer=True)
 
     def load_or_init(self):
         if not self.load():
+            #with tf.device(tf_device):
             self.create_model()
             self.compile()
+
+            #global keras_graph
+            #keras_graph = tf.get_default_graph()
 
     def create_model(self):
         self._create_model( self.input_shapes)
@@ -99,7 +130,7 @@ class deep_net_keras:
 
     def fit(self,x_train, y_train,x_test, y_test):
         batch_size = self.batch_size
-        epochs=50
+        epochs=10
         tb=keras.callbacks.TensorBoard(log_dir='./tb_logs', histogram_freq=0, batch_size=32,
                                      write_graph=True,
                                      write_grads=True, write_images=True, embeddings_freq=0)
@@ -108,7 +139,7 @@ class deep_net_keras:
                   epochs=epochs,
                   verbose=1,
                   validation_data=(x_test, y_test),
-                       callbacks=[tb,]
+                       #callbacks=[tb,]
 
                        )
 
@@ -140,6 +171,35 @@ class futron_deep_net_keras_1(deep_net_keras):
 
         # keras.layers.BatchNormalization()
         repeat_layer= Conv2D(10, kernel_size=(5, 5),activation='relu',padding='same',)
+        x=repeat_layer(x)
+        x=repeat_layer(x)
+        x=repeat_layer(x)
+        x=repeat_layer(x)
+
+        # can use sigmoid if all outputs are between 0 and 1...?
+        x=Conv2D(FUTRON_LAYERS_OUT, kernel_size=(5, 5), activation='sigmoid', padding='same', )(x)
+        predictions=x
+
+        #predictions=keras.layers.add( [x,inputs])
+
+        self.model = keras.Model( inputs=inputs, outputs=predictions)
+        return self.model
+
+
+
+
+
+
+class futron_deep_net_keras_2(deep_net_keras):
+
+    def _create_model(self, input_shapes):
+        inputs = keras.Input(shape=input_shapes[0])
+
+        x=base_cnn_layer(inputs,layers=12)
+        x=base_cnn_layer(x,layers=7)
+
+        # keras.layers.BatchNormalization()
+        repeat_layer= Conv2D(7, kernel_size=(5, 5),activation='relu',padding='same',)
         x=repeat_layer(x)
         x=repeat_layer(x)
         x=repeat_layer(x)
@@ -220,7 +280,7 @@ class EnvMem:
     count=0
 
     def __init__(self,storage_key='futron_storage'):
-        if REDIS:
+        if REDIS_READ:
             self.storage_set = redislib.redset(storage_key+'_set')
             self.storage_list = redislib.redlist(storage_key+'_list')
 
@@ -229,7 +289,7 @@ class EnvMem:
         tupl = (past_obs, action, obs, reward, done, glob_obs, pastron_stack_store, step_count)
 
         # added to set
-        if REDIS:
+        if REDIS_WRITE:
             self.storage_set.sadd( tupl )
             self.storage_list.lpush( tupl )
 
@@ -239,7 +299,7 @@ class EnvMem:
 
     # get random mems
     def sample(self, batch_size):
-        if REDIS:
+        if REDIS_READ:
             res= self.storage_set.srandbatch(batch_size)
             return res
 
@@ -257,12 +317,19 @@ class Futron:
     example_obs = None
     layer_count = FUTRON_LAYERS_OUT # static is not good. use method
 
-    def __init__(self,input_shape,futron_storage_key='futron_storage'):
+    def __init__(self,input_shape,futron_storage_key='futron_storage',model_path='futron_model_2p2f.keras'):
+        """
+        futron_model_01.keras : futron_deep_net_keras_1
+        futron_model_2p2f.keras : futron_deep_net_keras_2
+        """
+
+        self.model_path = model_path
         self.count = 0
         self.env_mem = EnvMem(futron_storage_key)
 
         #x_all, y_all = self.fetch_batch()
-        self.model = futron_deep_net_keras_1('futron_model_01.keras')
+        #with tf.device(tf_device):
+        self.model = futron_deep_net_keras_2(self.model_path)
 
         # Sometimes input_shape is 3-tuple.  sometimes wrapped.
         #input_shape=input_shape[0]
@@ -276,7 +343,22 @@ class Futron:
 
     def predict(self, obs):
         obs=np.expand_dims(obs, axis=0)
-        return self.model.model.predict([obs,])
+
+        predict_debug=False
+        if predict_debug:
+            stats_help._print_object_info('futron predict input 1',obs)
+            obs_transformer._inspect_layered_obs( obs, dim=4,layer=[8,9,10,11],small=False )
+            stats_help._print_object_info('futron predict input 2',obs)
+            obs_transformer._inspect_layered_obs( obs, dim=4,offset=20, layer=[8,9,10,11],small=False )
+
+        #with tf.device(tf_device):
+        out = self.model.model.predict([obs,])
+
+        if predict_debug:
+            stats_help._print_object_info('futron predict out',out)
+            obs_transformer._inspect_layered_obs( out, dim=4, layer_kind='futron',small=False )
+
+        return out
 
     # -- before this point: using memtron
 
@@ -296,7 +378,7 @@ class Futron:
     # there should be batch_size of both
 
     # convert from (regular python) arrays, to numpy arrays
-    def mems_to_stack(self,mems):
+    def mems_to_np_pair(self,mems):
         x = []
         y = []
         m: object
@@ -315,6 +397,8 @@ class Futron:
 
             # add batch dim
             x.append(np.expand_dims(in_mem, 0)) #np.concatenate(m[0], axis=2))
+
+
 
             out_mem=m[1]
             if len(out_mem.shape) == 3:
@@ -341,21 +425,61 @@ class Futron:
         return x_stack, y_stack
 
 
+    def get_futron_layers_3d(self,npa):
+        return npa[:, :, [8,9] ]
 
-    def fetch_batch(self,batch_size=32):
+
+    def fetch_batch__2p2f(self,batch_size=32):
+        # fetch samples 2 from past and 2 from future
+        mems_raw = self.env_mem.sample(batch_size)
+        if not mems_raw: #print("no memories");
+            return None, None
+
+        x_fused=[]
+        y_fused=[]
+
+        # which parts of the memories are we fetching?
+        for rec in mems_raw:
+            pastron_stack=rec[6]
+            # 4 obs in array
+
+            # oldest is 0
+            p0=pastron_stack[0]
+            p1=pastron_stack[1]
+
+            # ignore this memory if the past has blanks?
+            # decided not to.
+            #if np.count_nonzero( p1 )>0.0:
+
+            x_fuse = np.concatenate([p0,p1], axis=2)
+            x_fused.append(x_fuse)
+
+            # newest is 3
+            f0=self.get_futron_layers_3d( pastron_stack[2] )
+            f1=self.get_futron_layers_3d( pastron_stack[3] )
+            y_fuse = np.concatenate([f0,f1], axis=2)
+            y_fused.append(y_fuse)
+
+        return x_fused, y_fused
+
+
+
+    def fetch_batch__2step(self,batch_size=32):
         # fetch samples
         mems_raw = self.env_mem.sample(batch_size)
-        if not mems_raw: print("no memories"); return None, None
+        if not mems_raw: #print("no memories");
+            return None, None
 
+        # which parts of the memories are we fetching?
         mems = [(rec[0],rec[2]) for rec in mems_raw]
         if mems==[]:
-            print("no memories");
+            #print("no memories");
             return None, None
 
         if False:
             self._view_mems(mems)
 
-        mems_stack_in, mems_stack_out  = self.mems_to_stack(mems)
+        mems_stack_in, mems_stack_out  = self.mems_to_np_pair(mems)
         #print( mems_stack_in.shape, mems_stack_out.shape)
         return mems_stack_in, mems_stack_out
 
@@ -364,16 +488,16 @@ class Futron:
         import numpy
         import random
 
-        print(self.model.model.summary())
+        #print(self.model.model.summary())
 
         if eval_only:
-            x_all, y_all = self.fetch_batch(batch_size=1024)
+            x_all, y_all = self.fetch_batch__2p2f(batch_size=1024)
             x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all, )
         else:
             print("TRAINUP")
-            for iter in range(0,100):
+            for iter in range(0,50):
                 print ('*** Itern ',iter)
-                x_all, y_all = self.fetch_batch(batch_size=1024)
+                x_all, y_all = self.fetch_batch__2p2f(batch_size=256)
                 print('fetched recs:',len(x_all))
 
                 stats_help._print_object_info('x_all',x_all)
@@ -418,14 +542,16 @@ class Futron:
         print(ypred)  # [layer][row])
 
 
-        print('Before')
+        print('Before0')
         obs_transformer._inspect_layered_obs(z,[8,9],small=False,dim=4)
+        print('Before1')
+        obs_transformer._inspect_layered_obs(z,[8,9],offset=20,small=False,dim=4)
 
-        print('After - True')
-        obs_transformer._inspect_layered_obs(zy,[0,1,2,3],small=False,dim=4,layer_kind='futron')
+        print('After0 - True')
+        obs_transformer._inspect_layered_obs(zy,[0,1,2,3],small=False,dim=4,layer_kind='futron22')
 
         print('After -Futron predicted')
-        obs_transformer._inspect_layered_obs(ypred,[0,1,2,3],small=False,dim=4,layer_kind='futron')
+        obs_transformer._inspect_layered_obs(ypred,[0,1,2,3],small=False,dim=4,layer_kind='futron22')
 
         '''
         for row in range(0,FUTRON_LAYERS_OUT): #range(0, 13):
@@ -725,15 +851,19 @@ PAST_STORE_LEN = 4  # how long an obs history to store in memory store? can be l
 PAST_OUT_LEN = 2    # how long an obs history to output from memtron (input to other models)? can be shorter.
 REMEMBERATOR = False
 FUTRON = True
-FUTRON_PREDICT = False
+FUTRON_PREDICT = True
 
 from gym import spaces
 
 
 # Pastron 
-
+import requests
 from pommerman import pomsettings
 
+_futron_host = '0.0.0.0'
+_futron_port = 7878
+
+from zmq_lib import *
 
 # make an env
 class Memtron():
@@ -768,7 +898,9 @@ class Memtron():
             self.rememberator = Rememberator(self.obs_in_shape)
         if FUTRON:
             input_shapes = [(obs_in_shape[0], obs_in_shape[1], obs_in_shape[2]*PAST_OUT_LEN,), ]
-            self.futron = Futron(input_shapes,futron_storage_key)
+            # we dont need to build it in, we use remote call instead
+            #self.futron = Futron(input_shapes,futron_storage_key)
+            self.futron_remote = FutronRemote()
 
 
     def _memerate(self, obs):
@@ -824,7 +956,11 @@ class Memtron():
         if FUTRON and FUTRON_PREDICT:
             # futron inputs: rememberator
             futron_stacked_obs = obs_arraystack_fuse(stack)
-            future = self.futron.predict(futron_stacked_obs)
+            future = self.futron_remote.predict(futron_stacked_obs)
+
+            #stats_help._print_object_info('futron',future)
+            #obs_transformer._inspect_layered_obs(future,dim=4,layer_kind='futron')
+
             stack.append(future)
 
 
@@ -832,11 +968,12 @@ class Memtron():
         return stacked_obs
 
 
+
     def _reset_pastron(self):
         if PASTRON:
-            print("RESET PASTRON")
-            import traceback
-            traceback.print_stack()
+            #print("RESET PASTRON")
+            #import traceback
+            #traceback.print_stack()
 
             self.pastron_stack_store = [np.zeros(self.obs_in_shape) for i in range(0, PAST_STORE_LEN)]
             self.pastron_np_out = obs_arraystack_fuse(self.pastron_stack_store[0:PAST_OUT_LEN])
@@ -851,8 +988,8 @@ class Memtron():
         if REMEMBERATOR:
             self.rememberator.reset(self.obs_in_shape)
 
-        if FUTRON:
-            sample = self.futron.fetch_batch()[0]
+        #if FUTRON:
+        #    sample = self.futron.fetch_batch()[0]
 
 
     def _remember_transition(self,action,obs,r,done):
@@ -861,7 +998,7 @@ class Memtron():
 
         nm = multiprocessing.current_process().name
         pid = os.getpid()
-        print('Remember from process:',nm,'PID:',pid,'memtron:',self)
+        #print('Remember from process:',nm,'PID:',pid,'memtron:',self)
         if FUTRON:
             global_obs=None
             agent_obs_raw=None
@@ -878,7 +1015,16 @@ class Memtron():
             ot = obs_transformer.ObsTransformer()
             global_obs_layered = ot.featurize_partial(global_obs)
 
-            self.futron.env_mem.store( self.pastron_prev_np_out, action, obs, r, done, global_obs_layered['allboards'], self.pastron_prev_stack_store, agent_obs_raw['step_count'])
+            #TODO: Fix this...
+            #self.futron.env_mem.store( self.pastron_prev_np_out,  #0
+            # action, #1
+            # obs,    #2
+            # r,      #3
+            # done,   #4
+            # global_obs_layered['allboards'], #5
+            # self.pastron_prev_stack_store,   #6
+            # agent_obs_raw['step_count'])     #7
+            #
             # what do we really want to store from past?
 
 from stable_baselines.common.vec_env.base_vec_env import VecEnv, VecEnvWrapper
@@ -936,7 +1082,7 @@ class MemtronEnv(Memtron):
         output_layers += pastron_layers
 
         if FUTRON_PREDICT:
-            output_layers += self.futron.layer_count
+            output_layers += 4 #self.futron.layer_count
 
         return output_layers
 
@@ -950,10 +1096,11 @@ class MemtronEnv(Memtron):
     def step(self, action):
         agent_obs,  agent_reward, terminal, info = self.inner_env.step(action)
 
-        stats_help._print_object_info('agent_obs',agent_obs)
-        stats_help._print_object_info('agent_reward',agent_reward)
-        stats_help._print_object_info('terminal',terminal)
-        stats_help._print_object_info('info',info)
+        if False:
+            stats_help._print_object_info('agent_obs',agent_obs)
+            stats_help._print_object_info('agent_reward',agent_reward)
+            stats_help._print_object_info('terminal',terminal)
+            stats_help._print_object_info('info',info)
 
         # agent_obs is not featurized..
 
@@ -974,12 +1121,108 @@ import sys
 
 from pommerman import obs_transformer
 
-if __name__ == "__main__":
-    print("MAIN")
+'''This is the basic docker agent runner'''
+import abc
+import logging
+import json
+from flask import Flask, jsonify, request
+
+LOGGER = logging.getLogger(__name__)
+
+
+class FutronPredictionServerWorker(PredictionServerWorker):
+
+    def init(self):
+        example_obs = obs_transformer.ObsTransformer.load_obs()
+        example_obs = obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
+        obs_shape = example_obs.shape
+        print(obs_shape)
+        self.futron = Futron(obs_shape)
+
+    def work(self):
+        observation = zmq_recv_array(self.worker_socket, read_ident=True, copy=False)
+        prediction = self.futron.predict(observation)
+        zmq_send_array(self.worker_socket, prediction, send_ident='server', copy=False)
+
+
+class FutronPredictionServerTask(PredictionServerTask):
+
+    def get_worker(self,context):
+        return FutronPredictionServerWorker(context)
+
+
+
+
+
+
+
+import time
+import threading
+import zmq
+
+def futron_worker_routine(worker_url, context=None):
 
     example_obs = obs_transformer.ObsTransformer.load_obs()
     example_obs = obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
     obs_shape = example_obs.shape
-    print(obs_shape)
     futron = Futron(obs_shape)
-    futron.train_step()
+
+    """Worker routine"""
+    context = context or zmq.Context.instance()
+    # Socket to talk to dispatcher
+    socket = context.socket(zmq.REP)
+    socket.connect(worker_url)
+
+    pid = os.getpid()
+    c=0
+    while True:
+
+        #print('RCV WAIT server pid',pid)
+        observation = zmq_recv_array(socket, )
+        #print('RCVd server pid',pid)
+        prediction = futron.predict(observation)
+
+        #stats_help._print_object_info('prediction',prediction)
+        #obs_transformer._inspect_layered_obs(prediction,dim=4,layer_kind='futron',small=False)
+
+        #print('SENDING server pid',pid)
+        zmq_send_array(socket, prediction, )
+        c+=1
+        if c%100==0: print('.')
+        #print('SENT server pid',pid)
+
+
+def futron_server( port=5555):
+    """Server routine"""
+
+    url_worker = "inproc://workers"
+    url_client = "tcp://*:"+str(port)
+
+    print(url_client)
+
+    # Prepare our context and sockets
+    context = zmq.Context.instance()
+
+    # Socket to talk to clients
+    clients = context.socket(zmq.ROUTER)
+    clients.bind(url_client)
+
+    # Socket to talk to workers
+    workers = context.socket(zmq.DEALER)
+    workers.bind(url_worker)
+
+    # Launch pool of worker threads
+    #for i in range(1):
+    thread = threading.Thread(target=futron_worker_routine, args=(url_worker,))
+    thread.start()
+    #time.sleep(4)
+
+    zmq.proxy(clients, workers)
+
+    # We never get here but clean up anyhow
+    clients.close()
+    workers.close()
+    context.term()
+
+
+

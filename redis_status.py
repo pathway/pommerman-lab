@@ -37,17 +37,24 @@ if sys.argv[1]=='all':
 
 if sys.argv[1]=='item':
 
+    which_layers=[19] # step mod
+
     key = 'futron_storage_list'
     ss=redislib.redlist(key)
-
-    start = -4
+    start = -200
     end=start
     res=ss.lrange(start,end)
-    #pp(res)
     stats_help._print_object_info(key,res)
+    pommerman.obs_transformer._inspect_layered_obs(res[0][2],which_layers)
+
+    ss=redislib.redlist(key)
+    start = 200
+    end=start
+    res=ss.lrange(start,end)
+    stats_help._print_object_info(key,res)
+    pommerman.obs_transformer._inspect_layered_obs(res[0][2],which_layers)
 
     #which_layers=[17,18,19]
-    which_layers=[19] # step mod
 
     print('OBS')
     pommerman.obs_transformer._inspect_layered_obs(res[0][2],which_layers)

@@ -52,6 +52,13 @@ def cnn2( net ):
     return net
 
 
+def cnn_10( net ):
+    net = slim.conv2d(net, 32, [5, 5], stride=1, padding="SAME")
+    net = slim.conv2d(net, 32, [5, 5], stride=1, padding="SAME")
+    net = slim.conv2d(net, 32, [3, 3], stride=1, padding="SAME")
+    return net
+
+
 
 class FeedForwardPolicy3(FeedForwardPolicy):
     __module__ = None
@@ -90,6 +97,47 @@ class FeedForwardPolicy3(FeedForwardPolicy):
 
 
 
+
+class FeedForwardPolicy10(FeedForwardPolicy):
+    __module__ = None
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+
+        super(FeedForwardPolicy, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=0,
+                                                reuse=reuse, scale=True)
+        with tf.variable_scope("model", reuse=reuse):
+            activ = tf.nn.relu
+            #processed_x = tf.layers.flatten(self.processed_x)
+            #net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+            #net_inputs = tf.transpose(self.processed_x, (0, 2, 3, 1), name="BCHW_to_BHWC")
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            #net = slim.conv2d(net, 7,  [ 1, 1], stride=1, padding="SAME")
+            #net = slim.conv2d(net, 12, [ 5, 5], stride=1, padding="SAME")
+            #net = slim.conv2d(net, 1,  [ 5, 5], stride=1, padding="SAME")
+            #net = tf.concat( [net_inputs , net],3 )
+            net = cnn_10( net )
+
+            net = slim.flatten(net)
+            net_torso = slim.fully_connected( net, 1000, activation_fn=tf.nn.relu)
+
+            pi_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+            vf_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+
+            value_fn = linear(vf_latent, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+
+        self.value_fn = value_fn
+        self.initial_state = None
+        self._setup_init()
+
+
+
+
+
+
 class FeedForwardPolicy4(FeedForwardPolicy):
     __module__ = None
     def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
@@ -124,6 +172,36 @@ class FeedForwardPolicy4(FeedForwardPolicy):
         self.value_fn = value_fn
         self.initial_state = None
         self._setup_init()
+
+
+
+
+class FeedForwardPolicy5(FeedForwardPolicy):
+    __module__ = None
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+
+        super(FeedForwardPolicy, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=0,
+                                                reuse=reuse, scale=True)
+        with tf.variable_scope("model", reuse=reuse):
+            activ = tf.nn.relu
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+            net = net_inputs
+            net = slim.conv2d(net, 32, [5, 5], stride=1, padding="VALID")
+            net = slim.conv2d(net, 32, [5, 5], stride=1, padding="VALID")
+            net = slim.flatten(net)
+            net_torso = slim.fully_connected( net, 100, activation_fn=tf.nn.relu)
+
+            pi_latent = slim.fully_connected(net_torso, 32, activation_fn=tf.nn.relu)
+            vf_latent = slim.fully_connected(net_torso, 32, activation_fn=tf.nn.relu)
+            value_fn = linear(vf_latent, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+
+        self.value_fn = value_fn
+        self.initial_state = None
+        self._setup_init()
+
 
 
 
@@ -185,6 +263,46 @@ class RecurPolicy3(LstmPolicy):
         self.value_fn = value_fn
         self.initial_state = np.zeros((self.n_env, n_lstm * 2), dtype=np.float32)
         self._setup_init()
+
+
+
+
+class RecurPolicy10(LstmPolicy):
+    __module__ = None
+
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+        super().__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=1024,
+                                                reuse=reuse)
+
+        with tf.variable_scope("model", reuse=reuse):
+            activ = tf.nn.relu
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            net = cnn_10( net )
+            net = slim.flatten(net)
+
+            extracted_features = net
+
+            input_sequence = batch_to_seq(extracted_features, self.n_env, n_steps)
+            masks = batch_to_seq(self.masks_ph, self.n_env, n_steps)
+            rnn_output, self.snew = lstm(input_sequence, masks, self.states_ph, 'lstm1', n_hidden=n_lstm,
+                                         layer_norm=layer_norm)
+            rnn_output = seq_to_batch(rnn_output)
+            value_fn = linear(rnn_output, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(rnn_output, rnn_output)
+
+        self.value_fn = value_fn
+        self.initial_state = np.zeros((self.n_env, n_lstm * 2), dtype=np.float32)
+        self._setup_init()
+
+
+
+
+
+
 
 
 import traceback
@@ -289,13 +407,17 @@ class StableBaselinesBridgedAgent_Pomm(object):
         #    3) Prediction should itself feed into agent network
         pass
 
-    def pom_save_model(self, file_path=None):
-        if file_path: self.file_path = file_path
+    def pom_save_model(self, folder=None):
+        if folder: self.folder = folder
+        self.file_path = self.folder+'/agent.pkl'
+
         self.inner_agent.save(self.file_path)
         print('Agent: Saved (apparently memory is automatically saved too) to '+self.file_path)
 
-    def pom_load_model(self, file_path=None):
-        if file_path: self.file_path = file_path
+    def pom_load_model(self, folder=None):
+        if folder: self.folder = folder
+        self.file_path = self.folder+'/agent.pkl'
+
         try:
             self.inner_agent = PPO2.load(self.file_path, env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
                 # cant set learning rate here.  lr can be a constant or a callable.  doesnt work if its constant,
@@ -305,7 +427,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
         except Exception as e:
             print(e)
             print('Agent: Load failed from '+self.file_path)
-            self.pom_save_model()
+            self.pom_save_model(self.folder)
             return
 
 
@@ -345,7 +467,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             #    print('POOR: reloading')
             #    self.agent.pom_load_model()
 
-        if mode == "EVAL":
+        elif mode == "EVAL":
 
             print(' === Eval mode ===')
 
@@ -385,6 +507,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                     obs = pomsettings.pomset.agent_obs_raw
                     action = [ self.agent.imposter_agent.act(obs, action_space=self.agent.env.action_space) ]
                 else:
+                    #stats_help._print_object_info('obs',obs)
                     action, _states = self.agent.inner_agent.predict(obs,deterministic=False)
 
                 # submit actions to env
@@ -458,6 +581,8 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                         if games:
                             print(idx, ' \t ',rndstr(r['win']/games),'\t',  rndstr(r['tie']/games),'\t', rndstr(r['lose']/games),  )
 
+        else: print('INVALID MODE..')
+
         if False: # REDIS:
             while True:
                 q = rq_perf.deq()
@@ -489,7 +614,7 @@ import os
 
 from .. import memtron
 
-IMPOSTER=True
+IMPOSTER=False #True
 
 class StableBaselinesAgentFactory(BaseAgent):
     agent_image = 'agent-sbl'
@@ -516,9 +641,11 @@ class StableBaselinesAgentFactory(BaseAgent):
 
         print('StableBaselinesAgentFactory __init__', self, self.__repr__(),'PID:',os.getpid())
 
-    def set_file(self,file_path):
-        self.file_path=file_path
+    def set_folder(self,folder):
+        self.file_path = self.folder + + '/agent.pkl'
+        self.folder=folder
         self.sbl_agent.file_path=file_path
+        self.sbl_agent.folder=folder
 
     def predict_future(self, states ):
         return states_t_plus_1
@@ -582,7 +709,7 @@ class StableBaselinesAgentFactory(BaseAgent):
         out_width = env.action_space.n
 
         if ENABLE_MEMTRON:
-            LEARNER_INPUT_LAYERS = 40
+            LEARNER_INPUT_LAYERS = 44
         else:
             LEARNER_INPUT_LAYERS = 20
         env.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,LEARNER_INPUT_LAYERS))
@@ -591,22 +718,28 @@ class StableBaselinesAgentFactory(BaseAgent):
         #dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]    # dopamine OBSERVATION_SHAPE can be a tuple
         #dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1  # number of complete past frames
 
-        log_dir = "./999_a2c_cartpole_tensorboard"
+        log_dir = "./sbl_logdir"
 
         if self.algorithm == "a2c":
             policy_net = FeedForwardPolicy3
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1,
                           tensorboard_log=log_dir, learning_rate=lr)
 
-        if self.algorithm in ["ppo","lstm1"]:
+        if self.algorithm in ["ppo","ppo10","ppo5","lstm1"]:
 
-            policies={ 'ppo':FeedForwardPolicy3, "lstm1": RecurPolicy3,}
+            policies={ 'ppo':FeedForwardPolicy4, 'ppo4':FeedForwardPolicy4, 'ppo5':FeedForwardPolicy5, "lstm1": RecurPolicy3,
+                       'ppo10': FeedForwardPolicy10,"lstm10":RecurPolicy10,}
 
             policy_net = policies[self.algorithm]
 
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
 
-            train_regime='middle1'
+            # n_steps are broken into nminibatches.
+            # so n_steps=128, with nminibatches=4, means batch size is 32
+            # we literally do 4 minibatches of 32 steps.
+            # noptepochs is the loop OUTSIDE this loop
+
+            train_regime='norm'
             if train_regime=='norm':
                 n_steps=128
                 nminibatches=4
@@ -623,14 +756,15 @@ class StableBaselinesAgentFactory(BaseAgent):
             elif train_regime=='mini1':
                 GPU_MULT = 1
                 n_steps=16
-                nminibatches=4
+                nminibatches=4 #*10
                 noptepochs=4
             elif train_regime=='mega1':
                 n_steps=512
                 nminibatches=1
                 noptepochs=1
 
-            self.sbl_agent.inner_agent = PPO2(policy_net, env, n_steps=n_steps, nminibatches=nminibatches, noptepochs=noptepochs, verbose=1,tensorboard_log=log_dir, learning_rate=lr )
+            self.sbl_agent.inner_agent = PPO2(policy_net, env, n_steps=n_steps, nminibatches=nminibatches, noptepochs=noptepochs, verbose=1,#tensorboard_log=log_dir,
+                                              learning_rate=lr )
             self.sbl_agent.factory = self
             if 0:
                 print('self.sbl_agent.inner_agent CONSTRUCTED',self.__repr__(),self.sbl_agent.__repr__(), self.sbl_agent.inner_agent.__repr__(),'PID:',os.getpid())

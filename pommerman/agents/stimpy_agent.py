@@ -50,7 +50,7 @@ class StimpyAgent(BaseAgent):
         ammo = int(obs['ammo'])
         blast_strength = int(obs['blast_strength'])
         items, dist, prev = self._djikstra(
-            board, my_position, bombs, enemies, depth=20)
+            board, my_position, bombs, enemies, depth=10)
 
         board_bomb_life = obs['bomb_life']
 

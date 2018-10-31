@@ -38,8 +38,15 @@ def build_cmd( env_label, agent_label='test-agent-01',
 
     cmds += ["--agent_label="+agent_label,]
 
+    # build opponent list
     if True: #opponent_set == 'basic':
-        opp = ["test::agents.SimpleAgent","test::agents.StimpyAgent","test::agents.StimpyAgent"]
+        #opp = ["test::agents.SimpleAgent","test::agents.StimpyAgent","test::agents.StimpyAgent"]
+
+        opp = ["test::agents.StimpyAgent","test::agents.StimpyAgent","test::agents.StimpyAgent"]
+
+        #opp = ["test::agents.SimplePeaceAgent","test::agents.SimplePeaceAgent","test::agents.SimplePeaceAgent"]
+        #opp = ["test::agents.SimpleAgent","test::agents.StimpyAgent","test::agents.StimpyAgent"]
+        #opp = ["test::agents.SimpleAgent","player::arrows","test::agents.StimpyAgent"]
     else:
         opp = []
         opp += ["sbl::ppo+agent-pommeteam41+agent-sbl", ]
@@ -48,48 +55,9 @@ def build_cmd( env_label, agent_label='test-agent-01',
 
     #elif opponent_set == 'self1':
 
-    '''
-    #opp += ["sbl::ppo+agent-PommeTeamCompetition+agent-sbl",]
-    opp=[]
-    opp += ["test::agents.StimpyAgent",]
-    opp += ["sbl::ppo+agent-PommeTeamCompetition+agent-sbl",]
-    opp += ["test::agents.SimpleAgent",]
-
-
-
-
-
-Traceback (most recent call last):
-  File "/home/robin/miniconda3/envs/tf36/lib/python3.6/multiprocessing/process.py", line 258, in _bootstrap
-    self.run()
-  File "/home/robin/miniconda3/envs/tf36/lib/python3.6/multiprocessing/process.py", line 93, in run
-    self._target(*self._args, **self._kwargs)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/rl-EXTERNAL/stable-baselines/stable_baselines/common/vec_env/subproc_vec_env.py", line 26, in _worker
-    observation, reward, done, info = env.step(data)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/memtron.py", line 832, in step
-    agent_obs, terminal, agent_reward, info = self.inner_env.step(action)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/rl-EXTERNAL/stable-baselines/stable_baselines/bench/monitor.py", line 86, in step
-    observation, reward, done, info = self.env.step(action)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/cli/cliutil.py", line 238, in step
-    agent_state, terminal, agent_reward, info = self.execute(action)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/cli/cliutil.py", line 270, in execute
-    all_actions = self.gym.act(txobs)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/envs/v0.py", line 186, in act
-    return self.model.act(agents, obs, self.action_space)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/forward_model.py", line 173, in act
-    ret.append(act_ex_communication(agent))
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/forward_model.py", line 152, in act_ex_communication
-    return agent.act(obs[agent.agent_id], action_space=action_space)
-  File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/agents/stable_baselines_agent.py", line 523, in act
-    action, _states = self.sbl_agent.inner_agent.predict(obs)
-AttributeError: 'NoneType' object has no attribute 'inner_agent'
-
-    '''
-
     opp_str=",".join(opp)
 
     agent_framework="sbl"
-
     cmds += ["--agents="+agent_framework+"::"+agent_method+"+"+agent_label+"+agent-sbl,"+opp_str]
 
     if mode=='EVAL':
@@ -104,8 +72,14 @@ AttributeError: 'NoneType' object has no attribute 'inner_agent'
         cmds += ["--mode=TRAIN","--procs=1" ]
     if mode=='TRAIN_REM2':
         cmds += ["--mode=TRAIN","--procs=2" ]
+    if mode=='TRAIN_REM5':
+        cmds += ["--mode=TRAIN","--procs=5" ]
+    if mode=='TRAIN_REM10':
+        cmds += ["--mode=TRAIN","--procs=10" ]
+    if mode=='TRAIN_REM20':
+        cmds += ["--mode=TRAIN","--procs=20" ]
     if mode=='TRAIN_REM' or mode=='TRAIN':
-        cmds += ["--mode=TRAIN","--procs=50" ]
+        cmds += ["--mode=TRAIN","--procs=60" ]
 
     if opt_wood:
         cmds += ["--num_rigid=36","--num_wood=36","--num_items=20",]
@@ -119,6 +93,44 @@ AttributeError: 'NoneType' object has no attribute 'inner_agent'
     return cmds
 
 
+
+'''
+#opp += ["sbl::ppo+agent-PommeTeamCompetition+agent-sbl",]
+opp=[]
+opp += ["test::agents.StimpyAgent",]
+opp += ["sbl::ppo+agent-PommeTeamCompetition+agent-sbl",]
+opp += ["test::agents.SimpleAgent",]
+
+
+
+
+
+Traceback (most recent call last):
+File "/home/robin/miniconda3/envs/tf36/lib/python3.6/multiprocessing/process.py", line 258, in _bootstrap
+self.run()
+File "/home/robin/miniconda3/envs/tf36/lib/python3.6/multiprocessing/process.py", line 93, in run
+self._target(*self._args, **self._kwargs)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/rl-EXTERNAL/stable-baselines/stable_baselines/common/vec_env/subproc_vec_env.py", line 26, in _worker
+observation, reward, done, info = env.step(data)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/memtron.py", line 832, in step
+agent_obs, terminal, agent_reward, info = self.inner_env.step(action)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/rl-EXTERNAL/stable-baselines/stable_baselines/bench/monitor.py", line 86, in step
+observation, reward, done, info = self.env.step(action)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/cli/cliutil.py", line 238, in step
+agent_state, terminal, agent_reward, info = self.execute(action)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/cli/cliutil.py", line 270, in execute
+all_actions = self.gym.act(txobs)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/envs/v0.py", line 186, in act
+return self.model.act(agents, obs, self.action_space)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/forward_model.py", line 173, in act
+ret.append(act_ex_communication(agent))
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/forward_model.py", line 152, in act_ex_communication
+return agent.act(obs[agent.agent_id], action_space=action_space)
+File "/usr/local/HAMMER/DYNAMIC/SRC/pathway/pommerman-playground/pommerman/agents/stable_baselines_agent.py", line 523, in act
+action, _states = self.sbl_agent.inner_agent.predict(obs)
+AttributeError: 'NoneType' object has no attribute 'inner_agent'
+
+'''
 
 '''
 Issues:
@@ -230,7 +242,7 @@ class murder_regime:
         self.agent_label=agent_label
 
         # aggression
-        self.bootcamp_ffa(agent_label, mode, lr, steps_k, rand,  0.2, max_time_hrs=1.0, max_episode_len=200)
+        self.bootcamp_ffa(agent_label, mode, lr, steps_k, rand,  min_perf=0.2, max_time_hrs=1.0, max_episode_len=200)
 
         # full-length
         #self.bootcamp_ffa(agent_label,mode, rand, min_perf=0.6,max_time_hrs=1.0, max_episode_len=800)
@@ -299,9 +311,22 @@ if agent_sublabel.startswith('pommeteam'):
     reg = murder_regime()
     reg.agent_method='ppo'
 
+if agent_sublabel.startswith('ppo5'):
+    reg = murder_regime()
+    reg.agent_method='ppo5'
+
+if agent_sublabel.startswith('ppo10'):
+    reg = murder_regime()
+    reg.agent_method='ppo10'
+
 elif agent_sublabel.startswith('recurly'):
     reg = murder_regime()
     reg.agent_method='lstm1'
+
+elif agent_sublabel.startswith('lstm10'):
+    reg = murder_regime()
+    reg.agent_method='lstm10'
+
 
 else:
     print('agent_sublabel: pommeteam, recurly, ...')

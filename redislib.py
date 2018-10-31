@@ -98,8 +98,8 @@ class redlist(redname):
         res_dec = unpkl(res)
         return res_dec
 
-    def lrange(self, start=0, count=0):
-        res_all = red.lrange(self.name,start,count)
+    def lrange(self, start=0, end=0):
+        res_all = red.lrange(self.name,start,end)
         res_ar=[]
         for mm in res_all:
             res_dec = unpkl(mm)
