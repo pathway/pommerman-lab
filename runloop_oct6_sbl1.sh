@@ -21,7 +21,7 @@ while [ 1 ] ; do
 
 # TODO: test short loop to debug agent save/load
 
-lp=" --nep_per_loop=10000 --loops=10000 "
+lp=" --nep_per_loop=1000 --loops=10 "
 python train_tf_adaptive.py  --lr=0.0007 --rewards=$rew  $lp  --env=PommeFFACompetitionPO-v0  --agent_label=$ag  --agents=$ags  $strt $pp  $conf $@ 
 sleep 1
 done

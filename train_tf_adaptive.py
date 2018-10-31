@@ -79,7 +79,7 @@ def main():
         ss=agent_label
     else:
         ss = 'agent-saved-test'
-    ss=agent_label+'.pkl'
+    agent_pickle_file=agent_label+'.pkl'
 
 
     # override env settings
@@ -114,10 +114,10 @@ def main():
 
 
     env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
-    log_dir = ss
+    log_dir = './monitor_log'
     env = Monitor(env, log_dir, allow_early_resets=True)
     if not args.render:
-        NUM_PROCS = 1
+        NUM_PROCS = 60
         # this means cloudpickling the env and sending that to workers.
         # note agents are not properly constructed yet.
         env = SubprocVecEnv([lambda: env] * NUM_PROCS)  # The algorithms require a vectorized environment to run
@@ -137,7 +137,7 @@ def main():
     for a in agents:
         a.initialize(env,lr)
         if a.learner:   # assume only 1 agent has learner=True
-            a.sbl_agent.folder = ss
+            a.sbl_agent.folder = agent_label
             a.sbl_agent.pom_load_model()
 
 
@@ -173,16 +173,16 @@ def main():
     # continue stats where we left off
     #rdf, loop, n_eps = load_history_stats(ss)
 
-    dir = ss+'/'
-    csv_fn = dir + ss+'.csv'
+    dir = agent_label+'/'
+    csv_fn = dir + 'train_hist.csv'
     cwd = os.getcwd()
     print('CWD:',cwd)
     try:
         try:
-            os.mkdir(ss)
-            print("NEW agent dir", ss)
+            os.mkdir(dir)
+            print("NEW agent dir", dir)
         except FileExistsError:
-            print("Existing agent dir", ss)
+            print("Existing agent dir", dir)
         except Exception as e: print(e)
 
         rdf = pd.read_csv(csv_fn,index_col=False)

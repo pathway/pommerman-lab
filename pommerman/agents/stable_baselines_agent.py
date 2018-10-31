@@ -15,7 +15,7 @@ import gym
 import stable_baselines
 from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv
 from stable_baselines import A2C, PPO2
-from stable_baselines.common.policies import ActorCriticPolicy, FeedForwardPolicy3
+from stable_baselines.common.policies import ActorCriticPolicy
 import tensorflow as tf
 import time
 from stable_baselines.bench import Monitor
@@ -35,6 +35,97 @@ from pprint import pprint as pp
 
 
 #wrapped_env = TransformedEnv(env, visualize=args.render)  # using TransformedEnv, multi-agent env
+
+
+import tensorflow as tf
+slim = tf.contrib.slim
+
+
+
+from stable_baselines.a2c.utils import conv, linear, conv_to_fc, batch_to_seq, seq_to_batch, lstm
+from stable_baselines.common.distributions import make_proba_dist_type
+
+
+
+class FeedForwardPolicy3(ActorCriticPolicy):
+    """
+    Policy object that implements actor critic, using a feed forward neural network.
+
+    :param sess: (TensorFlow session) The current TensorFlow session
+    :param ob_space: (Gym Space) The observation space of the environment
+    :param ac_space: (Gym Space) The action space of the environment
+    :param n_env: (int) The number of environments to run
+    :param n_steps: (int) The number of steps to run for each environment
+    :param n_batch: (int) The number of batch to run (n_envs * n_steps)
+    :param reuse: (bool) If the policy is reusable or not
+    :param layers: ([int]) The size of the Neural network for the policy (if None, default to [64, 64])
+    :param cnn_extractor: (function (TensorFlow Tensor, ``**kwargs``): (TensorFlow Tensor)) the CNN feature extraction
+    :param feature_extraction: (str) The feature extraction type ("cnn" or "mlp")
+    :param kwargs: (dict) Extra keyword arguments for the nature CNN feature extraction
+    """
+
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+        super().__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=0,
+                                                reuse=reuse)
+
+        with tf.variable_scope("model", reuse=reuse):
+            activ = tf.nn.relu
+            #processed_x = tf.layers.flatten(self.processed_x)
+
+            #net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+            #net_inputs = tf.transpose(self.processed_x, (0, 2, 3, 1), name="BCHW_to_BHWC")
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            #net = slim.conv2d(net, 7,  [ 1, 1], stride=1, padding="SAME")
+            #net = slim.conv2d(net, 12, [ 5, 5], stride=1, padding="SAME")
+            #net = slim.conv2d(net, 1,  [ 5, 5], stride=1, padding="SAME")
+
+            #net = tf.concat( [net_inputs , net],3 )
+
+            net = slim.conv2d(net, 32, [ 3, 3], stride=1, padding="VALID")
+            net = slim.conv2d(net, 32, [ 3, 3], stride=1, padding="VALID")
+            net = slim.flatten(net)
+            net_torso = slim.fully_connected( net, 1000, activation_fn=tf.nn.relu)
+
+            pi_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+            vf_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+
+            value_fn = linear(vf_latent, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+
+        self.value_fn = value_fn
+        self.initial_state = None
+        self._setup_init()
+
+    def step(self, obs, state=None, mask=None, deterministic=False):
+        if deterministic:
+            action, value, neglogp = self.sess.run([self.deterministic_action, self._value, self.neglogp],
+                                                   {self.obs_ph: obs})
+        else:
+            action, value, neglogp = self.sess.run([self.action, self._value, self.neglogp],
+                                                   {self.obs_ph: obs})
+        return action, value, self.initial_state, neglogp
+
+    def proba_step(self, obs, state=None, mask=None):
+        return self.sess.run(self.policy_proba, {self.obs_ph: obs})
+
+    def value(self, obs, state=None, mask=None):
+        return self.sess.run(self._value, {self.obs_ph: obs})
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 class SinglizeMultiObsEnv:
@@ -208,13 +299,13 @@ class StableBaselinesBridgedAgent_Pomm(object):
 
     def pom_save_model(self, folder=None):
         if folder: self.folder = folder
-        self.inner_agent.save(self.folder)
+        self.inner_agent.save(self.folder+'/agent.pkl')
         print('Agent: Saved (apparently memory is automatically saved too) to '+self.folder)
 
     def pom_load_model(self, folder=None):
         if folder: self.folder = folder
         try:
-            self.inner_agent = PPO2.load(self.folder, env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
+            self.inner_agent = PPO2.load(self.folder+'/agent.pkl', env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
                 # cant set learning rate here.  lr can be a constant or a callable.  doesnt work if its constant,
                 # constant LRs can only be setup during constructor and not on load()
             print('Agent: Loaded from '+self.folder)
