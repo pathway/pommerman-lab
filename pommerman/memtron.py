@@ -958,8 +958,10 @@ class Memtron():
             futron_stacked_obs = obs_arraystack_fuse(stack)
             future = self.futron_remote.predict(futron_stacked_obs)
 
-            #stats_help._print_object_info('futron',future)
-            #obs_transformer._inspect_layered_obs(future,dim=4,layer_kind='futron')
+            DEBUG_FUTRON_PREDICT = False
+            if DEBUG_FUTRON_PREDICT:
+                stats_help._print_object_info('futron',future)
+                obs_transformer._inspect_layered_obs(future,dim=4,layer_kind='futron22',small=False)
 
             stack.append(future)
 

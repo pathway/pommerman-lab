@@ -18,6 +18,7 @@ ADD ./examples/docker-agent /agent
 ADD . /pommerman
 
 RUN apt-get -y update && apt-get -y install git wget python-dev python3-dev libopenmpi-dev python-pip zlib1g-dev cmake libglib2.0-0 libsm6 libxext6 libfontconfig1 libxrender1
+RUN apt-get install ssh
 ENV VENV /root/venv
 ENV CODE_DIR /root/code
 
@@ -63,7 +64,10 @@ EXPOSE 10080
 
 ENV NAME Agent
 
-# Run app.py when the container launches
 WORKDIR /agent
-ENTRYPOINT ["python"]
-CMD ["run_sbl.py"]
+
+ENTRYPOINT service ssh restart && bash
+#ENTRYPOINT ["top"] 
+#"python"]
+#CMD ["run_sbl.py"]
+#CMD ["/bin/bash"]
