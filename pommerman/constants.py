@@ -40,7 +40,7 @@ ITEM_COLORS += [(153, 153, 255), (153, 204, 204), (97, 169, 169), (48, 117,
                                                                    117)]
 # If using collapsing boards, the step at which the board starts to collapse.
 FIRST_COLLAPSE = 500
-MAX_STEPS = 800
+MAX_STEPS = 50
 RADIO_VOCAB_SIZE = 8
 RADIO_NUM_WORDS = 2
 
@@ -53,7 +53,8 @@ FILE_NAMES = [
     'Agent2-No-Background', 'Agent3-No-Background', 'X-No-Background',]
 
 FILE_NAMES += [
-    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon','agent-sbl'
+    'agent-mouse','agent-simple','agent-player','agent-tf','agent-krl','agent-random','agent-dodger','agent-zombie','agent-dopamine', 'agent-rick','agent-neo','agent-morpheus','agent-rubicon','agent-sbl',
+    'agent-stimpy',
 ]
 
 IMAGES_DICT = {

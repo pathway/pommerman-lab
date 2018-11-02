@@ -4,6 +4,7 @@ from .docker_agent import DockerAgent
 from .player_agent import PlayerAgent, PlayerAgentBlocking
 from .random_agent import RandomAgent
 from .simple_agent import SimpleAgent
+from .stimpy_agent import StimpyAgent
 from .mouse_agent import MouseAgent
 from .zombie_agent import ZombieAgent
 from .composite_agent import CompositeAgent

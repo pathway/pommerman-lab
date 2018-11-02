@@ -15,7 +15,7 @@ import gym
 import stable_baselines
 from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv
 from stable_baselines import A2C, PPO2
-from stable_baselines.common.policies import ActorCriticPolicy
+from stable_baselines.common.policies import ActorCriticPolicy, LstmPolicy
 import tensorflow as tf
 import time
 from stable_baselines.bench import Monitor
@@ -119,6 +119,58 @@ class FeedForwardPolicy3(ActorCriticPolicy):
 
 
 
+class LstmPolicy3(LstmPolicy):
+
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=256, reuse=False, layers=None,
+                 cnn_extractor='customized__', layer_norm=False, feature_extraction="cnn", **kwargs):
+        super(LstmPolicy3, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm, reuse,
+                                         scale=(feature_extraction == "cnn"))
+
+        if layers is None:
+            layers = [64, 64]
+
+        with tf.variable_scope("model", reuse=reuse):
+
+
+
+            activ = tf.nn.relu
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            net = slim.conv2d(net, 32, [ 3, 3], stride=1, padding="VALID")
+            net = slim.conv2d(net, 32, [ 3, 3], stride=1, padding="VALID")
+
+            extracted_features = tf.layers.flatten(self.net)
+
+            extracted_features_fc = slim.fully_connected(extracted_features, 256, activation_fn=tf.nn.relu)
+
+            input_sequence = batch_to_seq(extracted_features_fc, self.n_env, n_steps)
+            masks = batch_to_seq(self.masks_ph, self.n_env, n_steps)
+            rnn_output, self.snew = lstm(input_sequence, masks, self.states_ph, 'lstm1', n_hidden=n_lstm,
+                                         layer_norm=layer_norm)
+            rnn_output = seq_to_batch(rnn_output)
+            value_fn = linear(rnn_output, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(rnn_output, rnn_output)
+
+        self.value_fn = value_fn
+        self.initial_state = np.zeros((self.n_env, n_lstm * 2), dtype=np.float32)
+        self._setup_init()
+
+    def step(self, obs, state=None, mask=None, deterministic=False):
+        if deterministic:
+            return self.sess.run([self.deterministic_action, self._value, self.snew, self.neglogp],
+                                 {self.obs_ph: obs, self.states_ph: state, self.masks_ph: mask})
+        else:
+            return self.sess.run([self.action, self._value, self.snew, self.neglogp],
+                                 {self.obs_ph: obs, self.states_ph: state, self.masks_ph: mask})
+
+    def proba_step(self, obs, state=None, mask=None):
+        return self.sess.run(self.policy_proba, {self.obs_ph: obs, self.states_ph: state, self.masks_ph: mask})
+
+    def value(self, obs, state=None, mask=None):
+        return self.sess.run(self._value, {self.obs_ph: obs, self.states_ph: state, self.masks_ph: mask})
 
 
 
@@ -529,6 +581,12 @@ class StableBaselinesAgentFactory(BaseAgent):
             policy_net = FeedForwardPolicy3
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1,
                           tensorboard_log=log_dir, learning_rate=lr)
+
+        if self.algorithm == "a2c_lstm3":
+            policy_net = LstmPolicy3
+            self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1,learning_rate=lr
+                          #tensorboard_log=log_dir,
+                          )
 
         if self.algorithm == "ppo":
             policy_net = FeedForwardPolicy3
