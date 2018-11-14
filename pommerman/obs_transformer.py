@@ -6,6 +6,11 @@ import numpy as np
 
 from stats_help import *
 
+
+def get_maybe_int_or_value(b):
+    if type(b)==int: return b
+    return b.value
+
 class ObsTransformer(object):
     @staticmethod
     def featurize_full(obs):
@@ -46,6 +51,7 @@ class ObsTransformer(object):
         part_board = all_padded[xstart:xend, ystart:yend]
         return part_board
 
+    ''' centering '''
     @staticmethod
     def center_board(allboards, board_size, viewsize, x, y):
         subboards={}
@@ -72,15 +78,20 @@ class ObsTransformer(object):
         pickle.dump(full_obs, f)  # dump data to f
         f.close()
 
+
     @staticmethod
     def get_named_layers_from_board(full_obs, allboards, center):
         layer = {}
 
         #self.save_obs(full_obs)
+        for key in allboards.keys(): 
+            if type(allboards[key])==list: allboards[key]=np.array(allboards[key])
+
         board = allboards['main']
 
         # fog
         ll = board == constants.Item.Fog.value
+        #print(ll)
         layer['Fog'] = ll.astype(int)
         layer['visible'] = 1 - ll.astype(int)
         fog=layer['Fog']
@@ -112,7 +123,7 @@ class ObsTransformer(object):
         #print(full_obs['enemies'])
         for e in full_obs['enemies']:
             # ignore dummy agent
-            if e.value!=9: layer['ENEMY'] += layer['Agent' + str(e.value)]
+            if get_maybe_int_or_value(e)!=9: layer['ENEMY'] += layer['Agent' + str(get_maybe_int_or_value(e))]
 
         #print(layer['ENEMY'])
 
@@ -123,8 +134,8 @@ class ObsTransformer(object):
         else: layer['SELF'][ full_obs['position'][0] ][ full_obs['position'][1] ] = 1
 
         layer['ALLY'] = np.zeros_like(board, dtype=np.int64)
-        if full_obs['teammate'].value != 9: # not the dummy
-            layer['ALLY'] += layer['Agent' + str(full_obs['teammate'].value)]
+        if get_maybe_int_or_value(full_obs['teammate']) != 9: # not the dummy
+            layer['ALLY'] += layer['Agent' + str(get_maybe_int_or_value(full_obs['teammate']))]
 
         # basics
         ll = board == constants.Item.Passage.value; layer['Passage'] = convrt(ll)
@@ -157,8 +168,12 @@ class ObsTransformer(object):
         layer['aux__can_kick']= np.full_like(board,dtype=np.int64, fill_value=int(full_obs['can_kick']) )
         layer['aux__blast_strength']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['blast_strength']-1.0)/3.0 ) # 0 to 1.0
         layer['aux__ammo']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['ammo'])/10.0 ) # 0 to 10
-        layer['aux__x']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['position'][0])/10.0 ) # 0 to 10
-        layer['aux__y']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['position'][1])/10.0 ) # 0 to 10
+
+        xx,yy = stats_help.coordconv(board,)
+
+        layer['aux__x']= xx #np.full_like(board,dtype=np.float32, fill_value=float(full_obs['position'][0])/10.0 ) # 0 to 10
+        layer['aux__y']= yy #np.full_like(board,dtype=np.float32, fill_value=float(full_obs['position'][1])/10.0 ) # 0 to 10
+
         layer['aux__steps_full']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['step_count'])/800.0 ) # 0 to 10
         layer['aux__steps_chunk25']= np.full_like(board,dtype=np.float32, fill_value=(float(full_obs['step_count'])//25)/32.0 ) # 0 to 10; 32*25 = 800 which is max_steps
         layer['aux__steps_mod25']= np.full_like(board,dtype=np.float32, fill_value=(float(full_obs['step_count']) % 25)/24.0 ) # 0 to 10
@@ -256,7 +271,7 @@ class ObsTransformer(object):
 
     @staticmethod
     def featurize_global_board(obs):
-        res = ObsTransformer.featurize_partial(obs)
+        res = ObsTransformer.featurize_partial(obs,strat="board_3d")
         res = res['allboards']
         return res
 
@@ -269,6 +284,10 @@ class ObsTransformer(object):
     def featurize_partial(obs,center=False):
         #print( obs["position"], obs["board"] )
 
+        #print('featurize_partial',obs)
+        #import traceback
+        #traceback.print_exc()
+        #print('featurize_partial',obs['board'])
 
         fullboard = obs["board"]
         board = fullboard
@@ -283,8 +302,11 @@ class ObsTransformer(object):
         ammo = utility.make_np_float([obs["ammo"]])
         blast_strength = utility.make_np_float([obs["blast_strength"]])
         can_kick = utility.make_np_float([obs["can_kick"]])
-        teammate = utility.make_np_float([obs["teammate"].value])
-        enemies = utility.make_np_float([e.value for e in obs["enemies"]])  # TODO: add crosshair layer for enemies?
+
+        #print(obs)
+        #print(obs["teammate"])
+        teammate = utility.make_np_float([ get_maybe_int_or_value(obs["teammate"]) ])
+        enemies = utility.make_np_float([ get_maybe_int_or_value(e) for e in obs["enemies"]])  # TODO: add crosshair layer for enemies?
 
         # print(part_board)
         # this setting should not be hidden away like this -- pass as arg
@@ -415,7 +437,7 @@ def _inspect_layered_obs(obs, layer=-1, dim=3, small=True,offset=0,layer_kind='a
             rng = [layer]
     for lay in rng:
         print(lay, keys[lay])
-        with np.printoptions(precision=3, suppress=True):
+        with np.printoptions(precision=2, suppress=True):
             if small:
                 if dim==3:print(obs[3:8, 3:8, lay+offset])
                 if dim==4:print(obs[0, 3:8, 3:8, lay+offset])

@@ -50,7 +50,7 @@ class SimplePeaceAgent(BaseAgent):
         ammo = int(obs['ammo'])
         blast_strength = int(obs['blast_strength'])
         items, dist, prev = self._djikstra(
-            board, my_position, bombs, enemies, depth=20)
+            board, my_position, bombs, enemies, depth=7)
 
         board_bomb_life = obs['bomb_life']
 
@@ -96,12 +96,13 @@ class SimplePeaceAgent(BaseAgent):
                     return constants.Action.Stop.value
 
         # Move towards a wooden wall if there is one within two reachable spaces and you have a bomb.
-        direction = self._near_wood(my_position, items, dist, prev, 2)
-        if direction is not None:
-            directions = self._filter_unsafe_directions(board, my_position,
-                                                        [direction], bombs)
-            if directions:
-                return directions[0].value
+        if False:
+            direction = self._near_wood(my_position, items, dist, prev, 2)
+            if direction is not None:
+                directions = self._filter_unsafe_directions(board, my_position,
+                                                            [direction], bombs)
+                if directions:
+                    return directions[0].value
 
         # Choose a random but valid direction.
         directions = [

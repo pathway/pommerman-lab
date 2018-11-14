@@ -18,7 +18,7 @@ ADD ./examples/docker-agent /agent
 ADD . /pommerman
 
 RUN apt-get -y update && apt-get -y install git wget python-dev python3-dev libopenmpi-dev python-pip zlib1g-dev cmake libglib2.0-0 libsm6 libxext6 libfontconfig1 libxrender1
-RUN apt-get install ssh
+RUN apt-get install -y ssh
 ENV VENV /root/venv
 ENV CODE_DIR /root/code
 
@@ -29,8 +29,6 @@ RUN cd /pommerman &&\
     apt update && apt install -y libopenmpi-dev && pip install mpi4py \
  && pip install sklearn \
  && pip install dopaminekit dopamine \
- && pip install dopaminekit \
- && pip install dopamine \
  && pip install stable-baselines \
  && pip install . && \
     pip install --upgrade pip && \
@@ -52,7 +50,8 @@ RUN cd /pommerman &&\
     pip install pandas && \
     pip install pytest==3.5.1 && \
     pip install matplotlib && \
-    pip install seaborn
+    pip install seaborn gym
+
 #    pip install glob2 && \
 #    pip install gym[atari,classic_control]==0.10.5
 #    pip install gym[atari,classic_control]==0.10.5
@@ -66,8 +65,10 @@ ENV NAME Agent
 
 WORKDIR /agent
 
-ENTRYPOINT service ssh restart && bash
+ENTRYPOINT /bin/bash
+#service ssh restart && bash
+
 #ENTRYPOINT ["top"] 
 #"python"]
 #CMD ["run_sbl.py"]
-#CMD ["/bin/bash"]
+CMD ["/bin/bash"]

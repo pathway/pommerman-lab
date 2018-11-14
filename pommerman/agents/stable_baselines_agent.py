@@ -72,7 +72,6 @@ class FeedForwardPolicy3(FeedForwardPolicy):
             #net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
             #net_inputs = tf.transpose(self.processed_x, (0, 2, 3, 1), name="BCHW_to_BHWC")
             net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
-
             net = net_inputs
             #net = slim.conv2d(net, 7,  [ 1, 1], stride=1, padding="SAME")
             #net = slim.conv2d(net, 12, [ 5, 5], stride=1, padding="SAME")
@@ -138,7 +137,10 @@ class FeedForwardPolicy10(FeedForwardPolicy):
 
 
 
-class FeedForwardPolicy4(FeedForwardPolicy):
+
+
+
+class FeedForwardPolicy20(FeedForwardPolicy):
     __module__ = None
     def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
 
@@ -150,6 +152,236 @@ class FeedForwardPolicy4(FeedForwardPolicy):
             #net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
             #net_inputs = tf.transpose(self.processed_x, (0, 2, 3, 1), name="BCHW_to_BHWC")
             net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            #net = slim.conv2d(net, 7,  [ 1, 1], stride=1, padding="SAME")
+            #net = slim.conv2d(net, 12, [ 5, 5], stride=1, padding="SAME")
+            #net = slim.conv2d(net, 1,  [ 5, 5], stride=1, padding="SAME")
+            #net = tf.concat( [net_inputs , net],3 )
+            net = slim.conv2d(net, 32, [3, 3], stride=1, padding="VALID") # 9 wide
+            net = slim.conv2d(net, 32, [3, 3], stride=1, padding="VALID") # 7 wide
+
+            net = slim.conv2d(net, 32, [3, 3], stride=1, padding="VALID") # 5 wide ## added this recent
+
+            net = slim.flatten(net)
+            net_torso = slim.fully_connected( net, 1000, activation_fn=tf.nn.relu)
+
+            pi_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+            vf_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+
+            value_fn = linear(vf_latent, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+
+        self.value_fn = value_fn
+        self.initial_state = None
+        self._setup_init()
+
+
+
+
+
+def cnn_layer_nice( net, layers, sz, drop=True, stride=1 ):
+    #weights_regularizer = slim.l2_regularizer(0.001)
+    net = slim.conv2d(net, layers, sz, stride=stride, padding="VALID", activation_fn=tf.nn.leaky_relu )
+    net = slim.batch_norm(net)
+    if drop:
+        net = slim.dropout(net,0.5)
+    return net
+
+
+class FeedForwardPolicy30(FeedForwardPolicy):
+    __module__ = None
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+
+        super(FeedForwardPolicy, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=0,
+                                                reuse=reuse, scale=True)
+        with tf.variable_scope("model", reuse=reuse):
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            net = cnn_layer_nice(net, 24, [1,1], drop=False ) # 11 wide
+            net = cnn_layer_nice(net, 24, [3,3] ) # 9
+            net = cnn_layer_nice(net, 24, [3,3] ) # 7
+            net = cnn_layer_nice(net, 24, [3,3] ) # 5
+
+            # artitrarily call this the "up" direction
+            geo_cube  = cnn_layer_nice(net, 24, [3,3] ) # 3x3
+
+            head_type='SIMPLE_HEAD'
+            if head_type=='SIMPLE_HEAD':
+                net = slim.flatten(net) # this should be geocube?
+                net_torso = slim.fully_connected(net, 1000, activation_fn=tf.nn.relu)
+
+                pi_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+                vf_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+
+                value_fn = linear(vf_latent, 'vf', 1)
+
+                self.proba_distribution, self.policy, self.q_value = \
+                    self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+
+                # but we know that some actions are not possible now.
+                # so mask them.
+                #
+                # 1) if wall/wood is say above, up is not valid
+                # 2) if no bombs, then bomb is not valid
+                # 3) flame is up, up is not valid
+                # 4) flame is here, stop is not valid
+                #
+                # we need to:
+                # construct a vector from the raw inputs net_inputs
+                # multiply that vector with self.proba_distribution
+                #
+                # will this work?  How to handle self.policy, self.q_values?
+                #
+
+            else:
+                # now we have all the rotations, how to combine them
+                #pokey = cnn_layer_nice(geo_cube, 128, [3,3] ) # 1
+
+                up_cube = geo_cube  # 3x3
+                rt_cube = tf.image.rot90( geo_cube, k=1 )
+                dn_cube = tf.image.rot90( geo_cube, k=2 )
+                lf_cube = tf.image.rot90( geo_cube, k=3 )
+
+                direction_neutral = tf.add_n( [up_cube, rt_cube, dn_cube, lf_cube] )
+                direction_neutral_vect = slim.flatten( direction_neutral )
+
+                stop_policy = slim.fully_connected( direction_neutral_vect, 1 )
+                bomb_policy = slim.fully_connected( direction_neutral_vect, 1 )
+
+                stop_q = slim.fully_connected( direction_neutral_vect, 1 )
+                bomb_q = slim.fully_connected( direction_neutral_vect, 1 )
+
+                up_vect = slim.flatten( up_cube )
+                dn_vect = slim.flatten( dn_cube )
+                rt_vect = slim.flatten( rt_cube )
+                lf_vect = slim.flatten( lf_cube )
+
+                dir_policy = tf.layers.Dense(1, name="dir_policy_dense")
+                dir_q = tf.layers.Dense(1, name="dir_q")
+
+                up_policy = dir_policy( up_vect)
+                dn_policy = dir_policy( dn_vect)
+                lf_policy = dir_policy( lf_vect)
+                rt_policy = dir_policy( rt_vect)
+
+                up_q = dir_q( up_vect)
+                dn_q = dir_q( dn_vect)
+                lf_q = dir_q( lf_vect)
+                rt_q = dir_q( rt_vect)
+
+
+                full_policy = tf.concat( [stop_policy,up_policy, dn_policy, lf_policy, rt_policy, bomb_policy  ],axis=1 )
+                full_q = tf.concat( [stop_q,up_q, dn_q, lf_q, rt_q, bomb_q ], axis=1 )
+
+                # must be len 6
+                pi_latent = full_policy
+
+                # must be len 6
+                vf_latent = full_q # used for q values
+                value_fn = linear(vf_latent, 'vf', 1)
+
+                self.proba_distribution, self.policy, self.q_value = \
+                    self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+                    # CategoricalProbabilityDistributionType
+
+            def model_summary():
+                model_vars = tf.trainable_variables()
+                slim.model_analyzer.analyze_vars(model_vars, print_info=True)
+
+            if False: model_summary()
+
+        self.value_fn = value_fn
+        self.initial_state = None
+        self._setup_init()
+
+
+
+
+
+
+
+
+
+
+
+class FeedForwardPolicy40(FeedForwardPolicy):
+    __module__ = None
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+
+        super(FeedForwardPolicy, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=0,
+                                                reuse=reuse, scale=True)
+        with tf.variable_scope("model", reuse=reuse):
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            net = cnn_layer_nice(net, 24, [1,1], drop=False ) # 11 wide
+            net = cnn_layer_nice(net, 24, [3,3] ) # 9
+            net = cnn_layer_nice(net, 24, [5,5], stride=2 ) # 3x3
+
+            pokey = cnn_layer_nice(net, 128, [3,3] ) # 1
+
+            net = slim.flatten(pokey)
+
+            net_torso = slim.fully_connected(net, 1000, activation_fn=tf.nn.relu)
+
+            pi_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+            vf_latent = slim.fully_connected(net_torso, 64, activation_fn=tf.nn.relu)
+
+            value_fn = linear(vf_latent, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(pi_latent, vf_latent, init_scale=0.01)
+
+            # but we know that some actions are not possible now.
+            # so mask them.
+            #
+            # 1) if wall/wood is say above, up is not valid
+            # 2) if no bombs, then bomb is not valid
+            # 3) flame is up, up is not valid
+            # 4) flame is here, stop is not valid
+            #
+            # we need to:
+            # construct a vector from the raw inputs net_inputs
+            # multiply that vector with self.proba_distribution
+            #
+            # will this work?  How to handle self.policy, self.q_values?
+            #
+
+            def model_summary():
+                model_vars = tf.trainable_variables()
+                slim.model_analyzer.analyze_vars(model_vars, print_info=True)
+
+            if 1: model_summary()
+
+        self.value_fn = value_fn
+        self.initial_state = None
+        self._setup_init()
+
+
+
+
+
+
+
+
+class FeedForwardPolicy4(FeedForwardPolicy):
+    __module__ = None
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+
+        super(FeedForwardPolicy, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=0,
+                                                reuse=reuse, scale=True)
+        with tf.variable_scope("model", reuse=reuse):
+            activ = tf.nn.relu
+            #processed_x = tf.layers.flatten(self.processed_x)
+            #net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+            #net_inputs = tf.transpose(self.processed_x, (0, 2, 3, 1), name="BCHW_to_BHWC")
+
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+            #net_inputs = self.processed_x
 
             net = net_inputs
             #net = slim.conv2d(net, 7,  [ 1, 1], stride=1, padding="SAME")
@@ -301,6 +533,43 @@ class RecurPolicy10(LstmPolicy):
 
 
 
+class RecurPolicy30(LstmPolicy):
+    __module__ = None
+
+    def __init__(self, sess, ob_space, ac_space, n_env, n_steps, n_batch, reuse=False, layers=None, **kwargs):
+        super(LstmPolicy, self).__init__(sess, ob_space, ac_space, n_env, n_steps, n_batch, n_lstm=1024,
+                                                reuse=reuse)
+
+        with tf.variable_scope("model", reuse=reuse):
+            net_inputs = tf.transpose(self.processed_x, (0, 1, 2, 3), name="BCHW_to_BHWC")
+
+            net = net_inputs
+            net = cnn_layer_nice(net, 24, [1,1], drop=False ) # 11 wide
+            net = cnn_layer_nice(net, 24, [3,3] ) # 9
+            net = cnn_layer_nice(net, 24, [5,5], stride=2 ) # 3x3
+
+            pokey = cnn_layer_nice(net, 128, [3,3] ) # 1
+
+            net = slim.flatten(pokey)
+            extracted_features = net
+
+            input_sequence = batch_to_seq(extracted_features, self.n_env, n_steps)
+            masks = batch_to_seq(self.masks_ph, self.n_env, n_steps)
+            n_lstm=1024
+            layer_norm=True
+            rnn_output, self.snew = lstm(input_sequence, masks, self.states_ph, 'lstm1', n_hidden=n_lstm,
+                                         layer_norm=layer_norm)
+            rnn_output = seq_to_batch(rnn_output)
+            value_fn = linear(rnn_output, 'vf', 1)
+
+            self.proba_distribution, self.policy, self.q_value = \
+                self.pdtype.proba_distribution_from_latent(rnn_output, rnn_output)
+
+        self.value_fn = value_fn
+        self.initial_state = np.zeros((self.n_env, n_lstm * 2), dtype=np.float32)
+        self._setup_init()
+
+
 
 
 
@@ -365,6 +634,8 @@ class SinglizeMultiObsEnv:
 
 
 
+from . import base_agent
+
 
 
 class StableBaselinesBridgedAgent_Pomm(object):
@@ -372,8 +643,8 @@ class StableBaselinesBridgedAgent_Pomm(object):
     timestep = 0  # reffd from execution/runner.py", line 93
     modelfile = ''
 
-    def reset(self):
-        pass
+    #def reset(self):
+    #    pass
 
     '''
     def step(self, reward, observation):
@@ -383,7 +654,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
     '''
     def featurize(self,states):
         ot = pommerman.obs_transformer.ObsTransformer()
-        self._states = ot.obs_preproc_strategy(states)
+        self._states = ot.obs_preproc_strategy(states,strat='3d_board')
         return self._states
 
 
@@ -419,7 +690,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
         self.file_path = self.folder+'/agent.pkl'
 
         try:
-            self.inner_agent = PPO2.load(self.file_path, env=self.env, tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
+            self.inner_agent = PPO2.load(self.file_path, env=self.env, ) #tensorboard_log = self.log_dir ) #, learning_rate=self.lr )
                 # cant set learning rate here.  lr can be a constant or a callable.  doesnt work if its constant,
                 # constant LRs can only be setup during constructor and not on load()
             print('Agent: Loaded from '+self.file_path)
@@ -427,7 +698,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
         except Exception as e:
             print(e)
             print('Agent: Load failed from '+self.file_path)
-            self.pom_save_model(self.folder)
+            #self.pom_save_model(self.folder)
             return
 
 
@@ -443,29 +714,75 @@ import copy
 class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
     memtron=None
-    episode_reward_mean=None
+    perf_dict=None
 
     def close(self):
         pass
 
-    def run(self, mode, num_timesteps=None, num_episodes=None, eval_games=100, max_episode_timesteps=None, deterministic=False,
+    def run(self, mode, num_timesteps=None, num_episodes=None, eval_games=10, max_episode_timesteps=None, deterministic=False,
             episode_finished=None, summary_report=None, summary_interval=None, timesteps=None, episodes=None
             ):
 
+        import json
         if mode == "TRAIN":
 
             print(' __ Train mode ______________________________________________________________________ ')
 
             obs_shape=pommerman.obs_transformer.ObsTransformer.obs_space_shape()
 
-            self.episode_reward_mean = self.agent.inner_agent.learn(log_interval=100000,total_timesteps=num_timesteps, tb_log_name = 'sbl_agent') #, tb_log_continue=True )
+            ep_r_mean__before=None
+            try:
+                fn = self.agent.folder+'/perf_last.json'
+                print(fn)
+                with open(fn) as data_file:
+                    perf_results = json.load(data_file)
+                    print(fn+": data_loaded")
+                    print(perf_results)
+                    print(perf_results['ep_r_mean'])
+                    ep_r_mean__before = perf_results['ep_r_mean']
+            except Exception as e:
+                print(e, str(e) )
+                print(fn+" : Could not read ")
 
-            #if ep_rewmean > 0.2:
-            #    print('GOOD: saving')
-            self.agent.pom_save_model()
-            #else:
-            #    print('POOR: reloading')
-            #    self.agent.pom_load_model()
+
+            self.perf_dict = self.agent.inner_agent.learn(log_interval=100000,total_timesteps=num_timesteps, #tb_log_name = 'sbl_agent'
+                 ) #, tb_log_continue=True )
+            import json
+            fn = self.agent.folder + '/perf_last.json'
+            print(fn, self.perf_dict)
+
+            ep_r_mean__after = self.perf_dict['ep_r_mean']
+
+            ep_r_mean__delta=None
+            ep_r_mean__delta_ratio=None
+            if ep_r_mean__before is not None and ep_r_mean__after is not None:
+                ep_r_mean__delta = ep_r_mean__after - ep_r_mean__before
+                ep_r_mean__delta_ratio = ep_r_mean__delta / abs(ep_r_mean__before)
+
+            print( 'Before:', ep_r_mean__before, 'After:', ep_r_mean__after, 'Delta:', ep_r_mean__delta, 'DeltaRatio:',ep_r_mean__delta_ratio)
+            '''
+            Before: 0.27601
+            After: 0.16650000000000004
+            Delta: -0.10950999999999994
+            DeltaRatio: -0.39676098692076356
+            '''
+
+            save_anyways = True
+
+            if not save_anyways and ep_r_mean__delta_ratio is not None and \
+                    ( ep_r_mean__delta_ratio < -0.15 ):
+                print(" PERF: NOT GOOD ENOUGH. No save")
+            else:
+                print(" PERF: BETTER. Saving")
+                with open(fn, 'w') as outfile:
+                    json.dump(self.perf_dict, outfile)
+
+                #if ep_rewmean > 0.2:
+                #    print('GOOD: saving')
+                self.agent.pom_save_model()
+                #else:
+                #    print('POOR: reloading')
+                #    self.agent.pom_load_model()
 
         elif mode == "EVAL":
 
@@ -476,11 +793,6 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             #self.agent.env.envs[0].env.gym.model._end_if_training_agent_dies=False
             obs = self.agent.env.reset()
 
-
-            #if ENABLE_MEMTRON:
-            #    if not self.memtron:
-            #        self.memtron = Memtron(obs.shape)
-
             step_r=[]
             ep_r=[]
             games=0.0
@@ -489,6 +801,8 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
             total_res = scoreboard.init()
 
             games = 0
+            learn_agent_score = None
+
             while games <= eval_games:
                 # action, _states = self.agent.factory.act(obs,deterministic=deterministic)
                 # prepare input
@@ -504,11 +818,11 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
                 # am NOT using act here!!
                 if IMPOSTER:
-                    obs = pomsettings.pomset.agent_obs_raw
+                    obs = pomsettings.dirty_stash['agent_obs_raw']
                     action = [ self.agent.imposter_agent.act(obs, action_space=self.agent.env.action_space) ]
                 else:
                     #stats_help._print_object_info('obs',obs)
-                    action, _states = self.agent.inner_agent.predict(obs,deterministic=False)
+                    action, _states = self.agent.inner_agent.predict(obs,deterministic=deterministic)
 
                 # submit actions to env
                 obs, rewards, dones, info = self.agent.env.step(action)
@@ -516,7 +830,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
                 # ingest this transition
 
-                team_mode = 'INDIV'
+                team_mode = 'TEAM'
 
                 if dones[0]:
 
@@ -524,6 +838,8 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                     games +=1
                     ep_r.append(sum(step_r) / float(len(step_r)) )
                     i = info[0]
+
+                    print(info)
 
                     alive_ids = i['alive']
                     for my_id in [0,1,2,3]:
@@ -540,10 +856,11 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                             elif my_id in info[0]['winners'] and i['result']== constants.Result.Win: k='win'
                             elif my_id not in info[0]['winners'] and i['result']== constants.Result.Win: k='lose'
 
-
+                        res[my_id][k] = 1
 
                         ee = self.agent.env # vecenv
 
+                        # descend through ridiculous naming pastiche...
                         while not hasattr(ee,'gym'):
                             if hasattr(ee,'envs'): ee = ee.envs[0]
                             elif hasattr(ee,'env'): ee = ee.env
@@ -574,12 +891,17 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                     for idx,r in enumerate(total_res):
                         score = r['win']*SCORE_WIN + r['tie'] * SCORE_TIE + r['lose'] * SCORE_LOSE
 
-                        if games: ratio = score/games
+                        if games:
+                            ratio = score/games
+                            if idx == 0: learn_agent_score = ratio
                         else: ratio = 0.0
                         print(idx,'\t',r['win'],'\t',r['tie'],'\t',r['lose'],'\t', rndstr(score), rndstr(ratio), '%20s' % r['config'])
 
                         if games:
                             print(idx, ' \t ',rndstr(r['win']/games),'\t',  rndstr(r['tie']/games),'\t', rndstr(r['lose']/games),  )
+
+            print('FINAL SCORE:',learn_agent_score)
+            return learn_agent_score
 
         else: print('INVALID MODE..')
 
@@ -625,7 +947,8 @@ class StableBaselinesAgentFactory(BaseAgent):
     algorithm = None
 
 
-    #memtron = None
+    memtron = None
+    centron = None
 
     def __init__(self, character=characters.Bomber,algorithm='ppo'):
         super(StableBaselinesAgentFactory, self).__init__(character)
@@ -654,14 +977,27 @@ class StableBaselinesAgentFactory(BaseAgent):
 
     def featurize(self,states):
         ot = pommerman.obs_transformer.ObsTransformer()
-        self._states = ot.obs_preproc_strategy(states,'board_3d')
+        self._states = ot.obs_preproc_strategy(states,strat='board_3d')
         return self._states
 
 
-    def act(self, states, deterministic=False, action_space=None):
+    def act(self, obs, deterministic=False, action_space=None):
         if IMPOSTER:
-            return self.imposter_agent.act( states )
-        obs = self.featurize(states)
+            return self.imposter_agent.act( obs )
+        if type(obs)==dict:
+            obs = self.featurize(obs)
+
+
+        if obs.shape[2]==20: # no memtron
+            if not self.memtron:
+                self.memtron = Memtron(obs.shape,enable_futron=bool(pomsettings.pomset.args.futron) )
+            obs = self.memtron._memerate(obs)
+
+            if int(pomsettings.pomset.args.centron):
+                if not self.centron:
+                    self.centron = memtron.Centron()
+                obs = self.centron.center(obs)
+
         action, _states = self.sbl_agent.inner_agent.predict(obs, deterministic=deterministic)
         return action
 
@@ -669,10 +1005,6 @@ class StableBaselinesAgentFactory(BaseAgent):
     def _master_act(self, states, deterministic=False, action_space=None):
 
         obs = self.featurize(states)
-
-        #if not hasattr(self, 'memtron'):
-        #    self.memtron = Memtron(obs.shape)
-        #obs = self.memtron._memerate(obs)
 
         if 0:
             print('ACT self:',self, self.__repr__() ,'PID:',os.getpid())
@@ -701,36 +1033,35 @@ class StableBaselinesAgentFactory(BaseAgent):
         else:
             actions = dict(type='int', num_actions=env.action_space.n)
 
-        #config = tf.ConfigProto(allow_soft_placement=True)
-        #config.gpu_options.allow_growth = False
-        #self._sess = tf.Session('', config=config)
-
         # default shapes
         out_width = env.action_space.n
 
-        if ENABLE_MEMTRON:
-            LEARNER_INPUT_LAYERS = 44
-        else:
-            LEARNER_INPUT_LAYERS = 20
-        env.observation_space = spaces.Box( high=1.0, low=0.0, shape=(11,11,LEARNER_INPUT_LAYERS))
 
+        #if pomsettings.pomset.memtron_exists:
+        #    LEARNER_INPUT_LAYERS = pomsettings.pomset.memtron_layers_out_total  # without futron
+        #else:
+        #    LEARNER_INPUT_LAYERS = 20
+        env.observation_space = spaces.Box( high=1.0, low=0.0, shape=env.observation_space.shape)
+        #(11,11,LEARNER_INPUT_LAYERS))
 
-        #dopamine.agents.dqn.dqn_agent.OBSERVATION_SHAPE = input_shape[0]    # dopamine OBSERVATION_SHAPE can be a tuple
-        #dopamine.agents.dqn.dqn_agent.STACK_SIZE = 1  # number of complete past frames
-
-        log_dir = "./sbl_logdir"
+        #log_dir = "./sbl_logdir"
 
         if self.algorithm == "a2c":
             policy_net = FeedForwardPolicy3
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_A2C(policy_net, env, ent_coef=0.1, verbose=1,
                           tensorboard_log=log_dir, learning_rate=lr)
 
-        if self.algorithm in ["ppo","ppo10","ppo5","lstm1"]:
+        if self.algorithm in ["ppo","ppo10","ppo20","ppo30","ppo40","ppo5","lstm1","lstm30"]:
 
             policies={ 'ppo':FeedForwardPolicy4, 'ppo4':FeedForwardPolicy4, 'ppo5':FeedForwardPolicy5, "lstm1": RecurPolicy3,
-                       'ppo10': FeedForwardPolicy10,"lstm10":RecurPolicy10,}
+                       'ppo10': FeedForwardPolicy10,'ppo20': FeedForwardPolicy20,
+                       'ppo30': FeedForwardPolicy30,
+                       'ppo40': FeedForwardPolicy40,
+                       "lstm10":RecurPolicy10,"lstm30":RecurPolicy30,} #'ppo20': FeedForwardPolicy20,}
 
             policy_net = policies[self.algorithm]
+
+            print( 'POLICY:', self.algorithm , policy_net )
 
             self.sbl_agent = Pom_BridgedAgent_StableBaselines_PPO()
 
@@ -778,7 +1109,7 @@ class StableBaselinesAgentFactory(BaseAgent):
 
         self.set_env(env)
         self.sbl_agent.lr = lr
-        self.sbl_agent.log_dir = log_dir
+        #self.sbl_agent.log_dir = log_dir
 
         return self.sbl_agent
 

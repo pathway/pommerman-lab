@@ -32,8 +32,14 @@ def get_args():
 						default="pommerman",
 						help="Game to choose.")
 	parser.add_argument("--procs", default="50", help="Threads")
+	parser.add_argument("--memtron", default="1", help="Memtron")
+	parser.add_argument("--futron", default="0", help="Futron")
+	parser.add_argument("--centron", default="1", help="Centron")
+	parser.add_argument("--reward1_str", default="1.0*std", help="Reward")
+
 	parser.add_argument("--maxeplen", default="800", help="Max episode length")
 	parser.add_argument("--autokick", default="0", help="All agents always have kick? y/n")
+	parser.add_argument("--randblaststrength", default="1", help="Random starting blaststrength")
 	parser.add_argument("--eval_games", default="100", help="Threads")
 	parser.add_argument("--env",
 						default="PommeFFACompetition-v0",
@@ -46,7 +52,8 @@ def get_args():
 						default="learner-agent-01",
 						help="Human label for storing/loading this agent.")
 	parser.add_argument("--lr", default=0.0001, help="Learning Rate")
-	parser.add_argument("--rewards", default='std', help="Rewards system")
+	parser.add_argument("--deathtron_mode", default='R', help="Deathtron starts(R),writes(W)?")
+	parser.add_argument("--deathtron_folder", default=0, help="Deathtron writes?")
 
 	parser.add_argument("--agents",
 						default="tensorforce::ppo,test::agents.SimpleAgent,"
@@ -265,13 +272,6 @@ class TransformedEnv(WrappedEnv):
 			self.gym.render()
 
 		obs = self.gym.get_observations()
-
-		'''
-		ot=obs_transformer.ObsTransformer()
-		global_obs_raw = self.gym.observations_complete
-		global_obs_layered = ot.featurize_global_board(global_obs_raw)
-		pomsettings.pomset.global_obs_layered = global_obs_layered
-		'''
 
 		#print(' --- obs ------')
 		#print(obs)

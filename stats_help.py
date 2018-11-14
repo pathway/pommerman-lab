@@ -3,7 +3,20 @@ import numpy as np
 indent='    '
 
 
+def coordconv(source_shape_ar):
+    xx = np.full_like(source_shape_ar, dtype=np.float32, fill_value=0.0)  # 0 to 10
+    for ii in range(xx.shape[0]):
+        for jj in range(xx.shape[0]):
+            xx[ii, jj] = jj / 10.0  # full_obs['position'][0]/10.0
 
+    yy = np.full_like(source_shape_ar, dtype=np.float32, fill_value=0.0)  # 0 to 10
+    for ii in range(yy.shape[0]):
+        for jj in range(yy.shape[0]):
+            yy[ii, jj] = ii / 10.  # full_obs['position'][1] / 10.0
+
+    #print(xx)
+    #print(yy)
+    return xx, yy
 
 
 def _print_object_info(name,obj):
@@ -35,13 +48,18 @@ def softmax(x):
 
 
 def weighted_choice(choices, weights, rand=True):
-    weights=softmax(weights)
-    if not rand:
-        index_max = np.argmax(weights)
+    weightsum = sum(weights)
+    weights_rel = np.array(weights)/ weightsum
+
+    #weights=softmax(weights)
+    if not rand: # choose deterministically most likely (MLE)
+        index_max = np.argmax(weights_rel)
         return choices[index_max]
 
-
-    val = np.random.choice(choices, p=weights)
+    val = np.random.choice(choices, p=weights_rel)
+    #print(weights)
+    #print(choices)
+    #print(val)
     return val
 
 

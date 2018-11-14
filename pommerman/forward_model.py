@@ -10,6 +10,7 @@ import copy
 
 from .agents.agentlibs import *
 
+DEBUG_INVALID=False
 
 def parse_reward_string(str):
     # str="0.25*survival-time+0.5*valid_anxious+0.05*std"
@@ -39,8 +40,9 @@ class ForwardModel(object):
     _track_agent_actions_attempted=None     # actions tried to do
     _track_agent_actions_exec=None          # actions actually executed
     _track_agent_actions_invalid=None       # actions that could not be exec'd because they were invalid
+    _track_agent_actions_invalid_move=None       # actions that could not be exec'd because they were invalid
+    _track_agent_actions_invalid_bomb=None       # actions that could not be exec'd because they were invalid
     _track_agent_actions_extra=None         # kicks, dies, kills, etc
-    _reward_system = 'std'
     _end_if_training_agent_dies = True      # TODO: better in train mode
     r_cum={}
 
@@ -53,6 +55,8 @@ class ForwardModel(object):
         self._track_agent_actions_attempted = np.zeros([NUM_AGENTS, NUM_ACTIONS])
         self._track_agent_actions_exec = np.zeros([NUM_AGENTS, NUM_ACTIONS])
         self._track_agent_actions_invalid = np.zeros([NUM_AGENTS, NUM_ACTIONS])
+        self._track_agent_actions_invalid_move = np.zeros([NUM_AGENTS])
+        self._track_agent_actions_invalid_bomb = np.zeros([NUM_AGENTS])
 
         self._track_agent_actions_extra= []
 
@@ -122,7 +126,7 @@ class ForwardModel(object):
                 for ag_idx in range(0,len(actions)):
                     self._track_agent_actions_attempted[ag_idx][ actions[ag_idx] ]+=1
 
-            print(self._track_agent_actions_attempted)
+            #print(self._track_agent_actions_attempted)
 
             board, agents, bombs, items, flames = self.step(
                 actions, board, agents, bombs, items, flames)
@@ -131,15 +135,6 @@ class ForwardModel(object):
 
             global_obs = self.get_observations_complete(
                 board, agents, bombs, is_partially_observable=False, agent_view_size=10)
-
-            '''
-            import pomsettings
-            pomsettings.pomset.global_obs_raw = global_obs
-
-            ot = obs_transformer.ObsTransformer()
-            global_obs_layered = ot.featurize_global_board(global_obs)
-            pomsettings.pomset.global_obs_layered = global_obs_layered
-            '''
 
             # memtron.memerate
 
@@ -283,7 +278,9 @@ class ForwardModel(object):
                     else:
                         # failed to bomb
                         self._track_agent_actions_invalid[agent.agent_id][constants.Action.Bomb.value] += 1
-                        #print('FWDMOD invalid: bomb')
+                        self._track_agent_actions_invalid_bomb[agent.agent_id] += 1
+                        if DEBUG_INVALID:
+                            print('FWDMOD invalid: bomb')
 
             else:
                 vld = utility.is_valid_direction(curr_board, position, action)
@@ -292,7 +289,9 @@ class ForwardModel(object):
                     self._track_agent_actions_exec[agent.agent_id][action] += 1
                 else:
                     self._track_agent_actions_invalid[agent.agent_id][action] += 1
-                    #print('FWDMOD invalid: move')
+                    self._track_agent_actions_invalid_move[agent.agent_id] += 1
+                    if DEBUG_INVALID:
+                        print('FWDMOD invalid: move',action)
 
         #print(self._track_agent_actions_invalid)
 
@@ -712,6 +711,10 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
                     '''
                     pass
+                PRINT_DEATH=False
+                if PRINT_DEATH and agent.agent_id==0:
+                    print('DIE',agent.agent_id,'ACITON:',actions[agent.agent_id])
+                    input('See death:')
                 agent.die()
             else:
                 curr_board[agent.position] = utility.agent_value(agent.agent_id)
@@ -894,8 +897,6 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         gamescore_reward = self.get_rewards_standard(agents, game_type, step_count, max_steps)
 
 
-        rr=self._reward_system
-        #print(rr)
         reward_systems={}
 
         def get_rs():
@@ -909,6 +910,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
                                    'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,
                                    'wood_burn':0.0 },
                 'R_FACTOR_INVALID':0.00,
+                'R_FACTOR_INVALID_MOVE':0.00,
+                'R_FACTOR_INVALID_BOMB':0.00,
                 'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
                 'R_FACTOR_GAMESCORE' : 0.0,
             }
@@ -932,6 +935,12 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['valid_anxious']['R_FACTOR_TICK_SURVIVAL'] = 0.001
         rs['valid_anxious']['R_FACTOR_ATTEMPTS'][0] = -0.001
 
+        rs['valid'] = get_rs()
+        rs['valid']['R_FACTOR_INVALID'] = -0.002
+
+        rs['validmove'] = get_rs()
+        rs['validmove']['R_FACTOR_INVALID_MOVE'] = -0.002
+
         rs['bombman'] = get_rs()
         rs['bombman']['R_FACTOR_ATTEMPTS'][5] = 0.001
 
@@ -941,20 +950,32 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['murder']['R_FACTORS_EXTRA']['kill_ally'] = -0.25
         rs['murder']['R_FACTORS_EXTRA']['deaths_ally'] = -0.25
 
-        rs['theydie'] = get_rs()
-        rs['theydie']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.5
-        rs['theydie']['R_FACTORS_EXTRA']['deaths_ally'] = -1.0
+        rs['theydie-team'] = get_rs()
+        rs['theydie-team']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.5
+        rs['theydie-team']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
+
+        rs['theydie-ffa'] = get_rs()
+        rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.33
+        rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
 
         rs['kickcool'] = get_rs()
         rs['kickcool']['R_FACTORS_EXTRA']['get_kick'] = 0.05
         rs['kickcool']['R_FACTORS_EXTRA']['pu_all'] = 0.01
         rs['kickcool']['R_FACTORS_EXTRA']['kick'] = 0.005
 
+        rs['kicker'] = get_rs()
+        rs['kicker']['R_FACTORS_EXTRA']['kick'] = 0.005
+
         # .5 by kills, .1 by woodburn and powerups, 0.1 by bombing?
         # std + muder + kickcool
 
         rs['woodburn'] = get_rs()
         rs['woodburn']['R_FACTORS_EXTRA']['wood_burn'] = 0.05
+
+
+        rs['pueater'] = get_rs()
+        rs['pueater']['R_FACTORS_EXTRA']['pu_all'] = 0.1
+
 
 
 
@@ -966,6 +987,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             attempt=self._track_agent_actions_attempted[ag]
             exec=self._track_agent_actions_exec[ag]
             invalid=self._track_agent_actions_invalid[ag]
+            invalid_move=self._track_agent_actions_invalid_move[ag]
+            invalid_bomb=self._track_agent_actions_invalid_bomb[ag]
             extra=self._track_agent_actions_extra[ag]
 
             r_extra = 0.0
@@ -976,6 +999,9 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             for ind in range(0,len(invalid)):
                 r_invalid += invalid[ind] * r['R_FACTOR_INVALID']
 
+            r_invalid_move = self._track_agent_actions_invalid_move[ag] * r['R_FACTOR_INVALID_MOVE']
+            r_invalid_bomb = self._track_agent_actions_invalid_bomb[ag] * r['R_FACTOR_INVALID_BOMB']
+
             r_attempt=0
             for ind in range(0,len(invalid)):
                 r_attempt += attempt[ind] * r['R_FACTOR_ATTEMPTS'][ind]
@@ -983,7 +1009,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             r_shaped = 0.0
             if agents[ag]._character.is_alive:
                 r_shaped += r['R_FACTOR_TICK_SURVIVAL']
-                r_shaped += r_extra + r_invalid + r_attempt
+                r_shaped += r_extra + r_invalid + r_attempt + r_invalid_move + r_invalid_bomb
 
             r_total = r_shaped  +  r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
 
@@ -994,6 +1020,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         NUM_AGENTS = 4
         r_total = [0.0] * NUM_AGENTS
 
+        '''
         #sub_rewards_factors={ ('survival-time',0.2),('std',0.4),('woodburn',0.2),('theydie',0.2), }
         #sub_rewards_factors={ ('survival-time',0.0),('std',0.2),('woodburn',0.4),('theydie',0.3),('woodburn',0.4) }
         #sub_rewards_factors={ ('kickcool',0.6),('woodburn',0.4), }
@@ -1002,10 +1029,20 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         #rew_str = "0.25*survival-time+0.5*valid_anxious+0.05*std"
 
 
-        rew_str = "0.5*survival-time"
-        #rew_str = "0.5*woodburn+0.25*valid_anxious+0.25*theydie"
+        #rew_str = "0.5*survival-time"
+        #rew_str = "0.2*woodburn+0.2*std+0.2*kickcool+0.2*bombman+0.1*valid_anxious"
 
-        sub_rewards_factors = parse_reward_string(rew_str)
+        #rew_str1 = "1.0*bombman+0.2*woodburn+0.0*valid_anxious+0.1*survival-time+0.05*std"
+        #rew_str1 = "0.0*bombman+1.0*woodburn+0.0*valid_anxious+0.1*survival-time+0.05*std"
+        rew_str1 = "0.3*kickcool+1.0*woodburn+0.0*valid_anxious+0.5*survival-time+0.05*std+0.1*theydie"
+        sub_rewards_factors1 = parse_reward_string(rew_str1)
+        rew_str2 = "1.0*bombman+0.2*woodburn+0.0*valid_anxious+0.1*survival-time"
+        sub_rewards_factors2 = parse_reward_string(rew_str2)
+        rew_12_mix_ratio=0.0        # 0: all rew1 , 1.0: all rew2
+        '''
+
+        sub_rewards_factors = pomsettings.pomset.args.reward1
+
         # this parsing and printing happens on every single step....
 
         #print('sub_rewards_factors',sub_rewards_factors)

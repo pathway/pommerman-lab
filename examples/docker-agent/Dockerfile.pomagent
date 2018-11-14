@@ -1,0 +1,34 @@
+#FROM python:3.6
+#FROM nvidia/cuda:9.0-cudnn7-runtime-ubuntu16.04
+FROM pommerman/base:latest
+
+ENV VENV /root/venv
+
+RUN . $VENV/bin/activate && \
+    apt-get -y update && apt install -y libopenmpi-dev && pip install mpi4py \
+ && pip install gym jsonmerge keras tensorflow zmq sklearn stable_baselines flask tensorforce docker  ruamel_yaml
+
+ADD ./examples/docker-agent /agent
+
+ADD . /pommerman
+#end @TODO
+
+
+RUN cd /py && . $VENV/bin/activate
+
+EXPOSE 10080
+
+ENV NAME pombase
+
+WORKDIR /py
+
+ENTRYPOINT /bin/bash
+#service ssh restart && bash
+
+
+#CUDA_VISIBLE_DEVICES="" python run_sbl.py
+
+#ENTRYPOINT ["top"] 
+#"python"]
+#CMD ["run_sbl.py"]
+CMD ["/bin/bash"]

@@ -385,6 +385,9 @@ class StimpyAgent(BaseAgent):
 
         # Will we be stuck?
         x, y = my_position
+
+        if items is None: return False
+
         for position in items.get(constants.Item.Passage):
             if dist[position] == np.inf:
                 continue

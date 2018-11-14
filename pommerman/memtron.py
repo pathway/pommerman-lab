@@ -875,7 +875,9 @@ class Memtron():
     pastron_prev_stack_store=None # last iteration's pastron stack
     pastron_prev_np_out=None    # last iteration's pastron stack as single np array
 
-    def __init__(self, obs_in_shape,futron_storage_key='futron_storage'):
+    enable_futron=True
+
+    def __init__(self, obs_in_shape, enable_futron=False, futron_storage_key='futron_storage'):
         '''
         self.action_space = self.inner_env.action_space
         #self.observation_space = self.inner_env.observation_space
@@ -884,11 +886,13 @@ class Memtron():
         self.metadata = self.inner_env.metadata
         '''
         self.obs_in_shape = obs_in_shape
+        self.enable_futron = enable_futron
 
         print( '     --------------------------------------------------')
         print('')
         print( '     (-(-_(-_-)_-)-)      memtron     (-(-_(-_-)_-)-)  ')
         print('')
+        print( '        f u t r o n ',self.enable_futron )
         print( '     --------------------------------------------------')
 
         if PASTRON:
@@ -896,7 +900,7 @@ class Memtron():
 
         if REMEMBERATOR:
             self.rememberator = Rememberator(self.obs_in_shape)
-        if FUTRON:
+        if FUTRON and self.enable_futron:
             input_shapes = [(obs_in_shape[0], obs_in_shape[1], obs_in_shape[2]*PAST_OUT_LEN,), ]
             # we dont need to build it in, we use remote call instead
             #self.futron = Futron(input_shapes,futron_storage_key)
@@ -954,14 +958,17 @@ class Memtron():
 
 
         if FUTRON and FUTRON_PREDICT:
-            # futron inputs: rememberator
-            futron_stacked_obs = obs_arraystack_fuse(stack)
-            future = self.futron_remote.predict(futron_stacked_obs)
+            if self.enable_futron:
+                # futron inputs: rememberator
+                futron_stacked_obs = obs_arraystack_fuse(stack)
+                future = self.futron_remote.predict(futron_stacked_obs)
 
-            DEBUG_FUTRON_PREDICT = False
-            if DEBUG_FUTRON_PREDICT:
-                stats_help._print_object_info('futron',future)
-                obs_transformer._inspect_layered_obs(future,dim=4,layer_kind='futron22',small=False)
+                DEBUG_FUTRON_PREDICT = False
+                if DEBUG_FUTRON_PREDICT:
+                    stats_help._print_object_info('futron',future)
+                    obs_transformer._inspect_layered_obs(future,dim=4,layer_kind='futron22',small=False)
+            else:
+                future = np.zeros( (11,11,4) ) # self.futron_remote.predict(futron_stacked_obs) # random matrix between 0-1
 
             stack.append(future)
 
@@ -1004,12 +1011,10 @@ class Memtron():
         if FUTRON:
             global_obs=None
             agent_obs_raw=None
-            if hasattr(pomsettings.pomset,'global_obs_raw'):
-                global_obs=pomsettings.pomset.global_obs_raw
-            if hasattr(pomsettings.pomset, 'agent_obs_raw'):
-                agent_obs_raw=pomsettings.pomset.agent_obs_raw
-            #print(global_obs)
-            #print(agent_obs_raw)
+            if 'global_obs_raw' in pomsettings.dirty_stash:
+                global_obs=pomsettings.dirty_stash['global_obs_raw']
+            if 'agent_obs_raw' in pomsettings.dirty_stash:
+                agent_obs_raw=pomsettings.dirty_stash['agent_obs_raw']
 
             for k in ['position','blast_strength','can_kick','teammate','ammo','enemies','step_count']:
                 global_obs[k]=agent_obs_raw[k]
@@ -1029,6 +1034,7 @@ class Memtron():
             #
             # what do we really want to store from past?
 
+
 from stable_baselines.common.vec_env.base_vec_env import VecEnv, VecEnvWrapper
 from stable_baselines.common.vec_env.subproc_vec_env import SubprocVecEnv
 
@@ -1041,8 +1047,8 @@ class MemtronEnv(Memtron):
     reward_range=None
     metadata=None
 
-    def __init__(self, inner_env, obs_in_shape=None):
-        super().__init__( obs_in_shape )
+    def __init__(self, inner_env, obs_in_shape=None, enable_futron=True):
+        super().__init__( obs_in_shape, enable_futron=enable_futron )
         self.inner_env = inner_env
 
         if hasattr(self.inner_env,'num_envs'):
@@ -1119,6 +1125,246 @@ class MemtronEnv(Memtron):
 
         return mem_obs, agent_reward, terminal, info
 
+
+
+
+
+'''
+Transform board tensor to a centerized tensor
+'''
+
+class Centron():
+    def __init__(self):
+        print( '     = = = = = = = = = = = = = = = = = = = = = = = = = = = ')
+        print( '        C  E  N  T  R  O  N   ')
+        print( '     = = = = = = = = = = = = = = = = = = = = = = = = = = = ')
+
+
+
+    def center_layer(self, layer, x, y,padval=-0.05):
+        board_size, viewsize = 11, 5
+        #padval = 1  # padval 1 = rigid
+        #  this doesnt work?: int(constants.Item.Rigid)  # Rigid
+
+        # padding stuck to top and bottom
+        short_rowpad = np.full((viewsize, board_size), padval)
+
+        # padding stuck to sides
+        long_colpad = np.full((board_size + viewsize * 2, viewsize), padval)
+
+        row_padded = np.concatenate((short_rowpad, layer, short_rowpad), axis=0)
+        all_padded = np.concatenate((long_colpad, row_padded, long_colpad), axis=1)
+
+        xstart = viewsize + x - viewsize
+        xend = viewsize + x + viewsize + 1
+        ystart = viewsize + y - viewsize
+        yend = viewsize + y + viewsize + 1
+
+        # print(xstart,xend,ystart,yend)
+        part_board = all_padded[xstart:xend, ystart:yend]
+        return part_board
+
+
+    def find_center(self,obs): #,fullboard, board_size, viewsize, x, y,padval=1):
+        #stats_help._print_object_info('obs',obs)
+        last_block_start = 20 * (( obs.shape[2] // 20)-1)
+
+        self_layer = obs[:,:,1+last_block_start] # present moment is 20 up
+        #print(self_layer)
+        indexes = np.where(self_layer == 1.0)
+        x=indexes[0][0]
+        y=indexes[1][0]
+        #print(x,y)
+        #obs_transformer._inspect_layered_obs(obs)
+        return x,y
+
+    def center(self, obs):
+        x,y=self.find_center(obs)
+        shp=obs.shape
+
+        cent_layers_ar = []
+        for lay in range(0,shp[2]):
+            layer = obs[:,:,lay]
+            cent_layer = self.center_layer(layer,x,y)
+            cent_layer = np.expand_dims(cent_layer, axis=2)
+            cent_layers_ar.append(cent_layer)
+
+        cent_all= np.concatenate(cent_layers_ar,axis=2)
+
+        #past
+        #obs_transformer._inspect_layered_obs(cent_all,layer=1,offset=0,dim=3,small=False,layer_kind='agent')
+
+        # present
+        #obs_transformer._inspect_layered_obs(cent_all,layer=1,offset=20,dim=3,small=False,layer_kind='agent')
+
+        #future
+        #obs_transformer._inspect_layered_obs(cent_all,layer=[0,1,2,3],offset=40,dim=3,small=False,layer_kind='futron22')
+
+        BLOCKING_DEBUG=False # horrible in train mode.  use in eval_rand
+        if BLOCKING_DEBUG:
+            input('Enter your input:')
+
+        # add coordconv layer
+        xx,yy = stats_help.coordconv(obs[:,:,0],)
+        last_block_start = 20 * (( obs.shape[2] // 20)-1)
+
+        cent_all[:,:,15+last_block_start] = xx
+        cent_all[:,:,16+last_block_start] = yy
+
+        return cent_all
+
+
+
+
+
+
+
+
+
+class CentronEnv(Centron):
+    action_space=None
+    inner_env=None
+    observation_space=None
+    reward_range=None
+    metadata=None
+
+    def __init__(self, inner_env, ):
+        super().__init__()
+        self.inner_env = inner_env
+
+        if hasattr(self.inner_env,'num_envs'):
+            self.num_envs = self.inner_env.num_envs
+        else:
+            self.num_envs = 1
+
+        env_ref = self.inner_env_ref()
+        self.action_space = env_ref.action_space
+
+        #self.observation_space = self.inner_env.observation_space
+        shape_tuple = env_ref.observation_space.shape
+        self.observation_space = spaces.Box(0,1,[shape_tuple[0],shape_tuple[1],shape_tuple[2]]  ) # hack
+
+        if hasattr(env_ref,'reward_range'): self.reward_range = env_ref.reward_range
+        else: self.reward_range = None
+
+        if hasattr(env_ref,'metadata'): self.metadata = env_ref.metadata
+        else: self.metadata = None
+
+
+    def inner_env_ref(self):
+        # abstract away vecenv vs non-vec
+        if isinstance(self.inner_env, SubprocVecEnv):
+            env_ref = self.inner_env
+        elif isinstance(self.inner_env, VecEnv):
+            env_ref = self.inner_env.envs[0]
+        else:
+            env_ref = self.inner_env
+        return env_ref
+
+
+    def center_layer(self, layer, x, y,padval=-0.05):
+        board_size, viewsize = 11, 5
+        #padval = 1  # padval 1 = rigid
+        #  this doesnt work?: int(constants.Item.Rigid)  # Rigid
+
+        # padding stuck to top and bottom
+        short_rowpad = np.full((viewsize, board_size), padval)
+
+        # padding stuck to sides
+        long_colpad = np.full((board_size + viewsize * 2, viewsize), padval)
+
+        row_padded = np.concatenate((short_rowpad, layer, short_rowpad), axis=0)
+        all_padded = np.concatenate((long_colpad, row_padded, long_colpad), axis=1)
+
+        xstart = viewsize + x - viewsize
+        xend = viewsize + x + viewsize + 1
+        ystart = viewsize + y - viewsize
+        yend = viewsize + y + viewsize + 1
+
+        # print(xstart,xend,ystart,yend)
+        part_board = all_padded[xstart:xend, ystart:yend]
+        return part_board
+
+
+    def find_center(self,obs): #,fullboard, board_size, viewsize, x, y,padval=1):
+        #stats_help._print_object_info('obs',obs)
+
+        last_block_start = 20 * (( obs.shape[2] // 20)-1)
+        self_layer = obs[:,:,1+last_block_start] # present moment is 20 up
+        #print(self_layer)
+        indexes = np.where(self_layer == 1.0)
+        x=indexes[0][0]
+        y=indexes[1][0]
+        #print(x,y)
+        #obs_transformer._inspect_layered_obs(obs)
+        return x,y
+
+    def center(self, obs):
+        x,y=self.find_center(obs)
+        shp=obs.shape
+
+        cent_layers_ar = []
+        for lay in range(0,shp[2]):
+            layer = obs[:,:,lay]
+            cent_layer = self.center_layer(layer,x,y)
+            cent_layer = np.expand_dims(cent_layer, axis=2)
+            cent_layers_ar.append(cent_layer)
+
+        cent_all= np.concatenate(cent_layers_ar,axis=2)
+
+        #past
+        #obs_transformer._inspect_layered_obs(cent_all,layer=1,offset=0,dim=3,small=False,layer_kind='agent')
+
+        # present
+        #obs_transformer._inspect_layered_obs(cent_all,layer=1,offset=20,dim=3,small=False,layer_kind='agent')
+
+        #future
+        #obs_transformer._inspect_layered_obs(cent_all,layer=[0,1,2,3],offset=40,dim=3,small=False,layer_kind='futron22')
+
+        BLOCKING_DEBUG=False # horrible in train mode.  use in eval_rand
+        if BLOCKING_DEBUG:
+            input('Enter your input:')
+
+        # add coordconv layer
+        xx,yy = stats_help.coordconv(obs[:,:,0],)
+        last_block_start = 20 * (( obs.shape[2] // 20)-1)
+        cent_all[:,:,15+last_block_start] = xx
+        cent_all[:,:,16+last_block_start] = yy
+
+        return cent_all
+
+
+    def reset(self):
+        agent_obs = self.inner_env.reset()
+        center_obs = self.center(agent_obs)
+        return center_obs
+
+
+    def step(self, action):
+        agent_obs,  agent_reward, terminal, info = self.inner_env.step(action)
+
+        center_obs = self.center(agent_obs)
+
+        if False:
+            stats_help._print_object_info('agent_obs',agent_obs)
+            stats_help._print_object_info('agent_reward',agent_reward)
+            stats_help._print_object_info('terminal',terminal)
+            stats_help._print_object_info('info',info)
+
+        return center_obs, agent_reward, terminal, info
+
+
+
+
+
+
+
+
+
+
+
+
+
 import sys
 
 from pommerman import obs_transformer
@@ -1161,6 +1407,8 @@ class FutronPredictionServerTask(PredictionServerTask):
 import time
 import threading
 import zmq
+import sys
+
 
 def futron_worker_routine(worker_url, context=None):
 
@@ -1190,7 +1438,11 @@ def futron_worker_routine(worker_url, context=None):
         #print('SENDING server pid',pid)
         zmq_send_array(socket, prediction, )
         c+=1
-        if c%100==0: print('.')
+        if c%100==0:
+            print('.', end='')
+        if c%1000==0:
+            sys.stdout.flush()
+
         #print('SENT server pid',pid)
 
 

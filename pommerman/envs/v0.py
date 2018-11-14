@@ -4,7 +4,6 @@ This evironment acts as game manager for Pommerman. Further environments,
 such as in v1.py, will inherit from this.
 """
 import json
-import os
 
 import numpy as np
 import time
@@ -17,9 +16,11 @@ from .. import constants
 from .. import forward_model
 from .. import graphics
 from .. import utility
-import random
 
 from .. import pomsettings
+import random
+import os
+
 
 class Pomme(gym.Env):
     '''The base pommerman env.'''
@@ -59,6 +60,11 @@ class Pomme(gym.Env):
 
         self.training_agent = None
         self.model = forward_model.ForwardModel()
+
+        self.immortatron_folder = 'deaths-8-kick/'
+        self.immortatron_mode = None #'R' # W:write,R:Read,None:none
+        self.immortatron_init_death_prob = 1.0
+
 
         # This can be changed through set_render_mode
         # or from the cli tool using '--render_mode=MODE_TYPE'
@@ -197,7 +203,7 @@ class Pomme(gym.Env):
         training_agent_index = pomsettings.pomset.training_agent_index
         #print('Read: Training agent is: ', pomsettings.pomset.training_agent_index)
         #stats_help._print_object_info('obs',self.observations)
-        pomsettings.pomset.agent_obs_raw = self.observations[training_agent_index]
+        pomsettings.dirty_stash['agent_obs_raw'] = self.observations[training_agent_index]
 
         for obs in self.observations:
             obs['step_count'] = self._step_count
@@ -207,7 +213,7 @@ class Pomme(gym.Env):
             10, True,
             self._game_type, self._env)
 
-        pomsettings.pomset.global_obs_raw = self.observations_complete
+        pomsettings.dirty_stash['global_obs_raw'] = self.observations_complete
 
         return self.observations
 
@@ -227,8 +233,44 @@ class Pomme(gym.Env):
     def _get_info(self, done, rewards):
         return self.model.get_info(done, rewards, self._game_type, self._agents)
 
+
+
+    def pop_game_stack(self, index=0):
+        if len(self.game_stack) >= index:
+            return self.game_stack.pop(index)
+
+    def push_game_stack(self):
+        info = self.get_json_info()
+        self.game_stack.append(info)
+        MAX_GAMESTACK=20
+        if len(self.game_stack) > MAX_GAMESTACK:
+            self.pop_game_stack()
+
+    def reset_game_stack(self):
+        self.game_stack = []
+
+
     def reset(self):
         assert (self._agents is not None)
+        self.started_from_death = True # always start with default
+
+        if self.immortatron_mode=='R':
+            rnd = random.uniform(0.0,1.0)
+            if rnd <=self.immortatron_init_death_prob:
+                print('Deathtron roll HIT')
+                try:
+                    # pick a random file from death folder
+                    # game_state_file = ...
+                    randfile = random.choice(os.listdir(self.immortatron_folder))  # change dir name to whatever
+                    print('Loading:',randfile)
+                    # load
+                    self.set_init_game_state(self.immortatron_folder+randfile)
+                    self.started_from_death=True
+                    print('Loaded:', randfile)
+                except Exception as e:
+                    print('Failed', e, str(e))
+                    pass
+            else: print('Deathtron roll missed')
 
         if self._init_game_state is not None:
             self.set_json_info()
@@ -259,6 +301,9 @@ class Pomme(gym.Env):
                     pass
 
                 agent.reset()
+
+        self.reset_game_stack()
+        self.push_game_stack()
 
         return self.get_observations()
 
@@ -296,6 +341,10 @@ class Pomme(gym.Env):
                 bd=0.0
 
         obs = self.get_observations()
+
+        self.push_game_stack()
+
+
         standard_reward = self._get_rewards_standard()
 
         # strangely, get_info depends on exact reward values.
@@ -306,6 +355,26 @@ class Pomme(gym.Env):
             pass
 
         shaped_reward = self._get_rewards_shaped()
+
+        if self.immortatron_mode=='W' and done and not self.started_from_death:
+            azr=standard_reward[0]
+            print('Agent 0 standard reward:',azr )
+
+            # if its a death, save this
+            if azr==-1:
+
+                def save_death(index=0):
+                    print('Xxxxxxxxxxxx DEATH: saving....   xxxxxxxxxxxxxxX')
+                    state = self.pop_game_stack(index)
+
+                    import random, string
+                    randhash = ''.join(random.choices(string.ascii_letters + string.digits, k=16))
+
+                    self.save_json(self.immortatron_folder,prefix=randhash,info=state)
+                save_death(0)
+                save_death(5)
+                save_death(10)
+                save_death(15)
 
         if done:
             # Callback to let the agents know that the game has ended.
@@ -413,10 +482,11 @@ class Pomme(gym.Env):
             (board, bomb_blast_strength, bomb_life, position, ammo,
              blast_strength, can_kick, teammate, enemies))
 
-    def save_json(self, record_json_dir):
-        info = self.get_json_info()
-        count = "{0:0=3d}".format(self._step_count)
-        suffix = count + '.json'
+    def save_json(self, record_json_dir,prefix='',info=None,):
+        if info is None:
+            info = self.get_json_info()
+        count = "{0:0=3d}".format(int(info['step_count']))
+        suffix = str(prefix) + str(count) + '.json'
         path = os.path.join(record_json_dir, suffix)
         with open(path, 'w') as f:
             f.write(json.dumps(info, sort_keys=True, indent=4))

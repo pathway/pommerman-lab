@@ -35,6 +35,8 @@ from statistics import mean
 from stable_baselines.bench import Monitor
 from stable_baselines.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnvWrapper, VecEnv, DummyVecEnv
 
+from pommerman import agents
+
 #import tensorflow as tf
 #import tensorflow.contrib.eager as tfe
 
@@ -57,6 +59,13 @@ import tensorflow as tf
 tf.Session(config=tf.ConfigProto(log_device_placement=True))
 
 
+
+
+
+
+
+
+
 def main():
     #tf.enable_eager_execution()
 
@@ -76,22 +85,25 @@ def main():
     agent_env_vars = args.agent_env_vars
     game_state_file = args.game_state_file
 
-
+    pomsettings.pomset.args.reward1 = pommerman.forward_model.parse_reward_string(pomsettings.pomset.args.reward1_str)
+    print("Reward system: ",pomsettings.pomset.args.reward1)
 
     # TODO: After https://github.com/MultiAgentLearning/playground/pull/40
     #       this is still missing the docker_env_dict parsing for the agents.
 
     # Agent constructors are called in here
-    agents = [
-        helpers.make_agent_from_string(agent_string, agent_id+1000)
-        for agent_id, agent_string in enumerate(args.agents.split(","))
-    ]
-
+    agent_list = []
+    for agent_id, agent_string in enumerate(args.agents.split(",")):
+        agent_obj = helpers.make_agent_from_string(agent_string, agent_id+1000)
+        if hasattr(agent_obj,'wrap_index'):
+            wrapper_agent = agents.WrapperAgent()
+            wrap_index = agent_obj.wrap_index
+            wrapper_agent.inner_agent = agent_list[ wrap_index ]
+            wrapper_agent.config_string = wrapper_agent.inner_agent.config_string
+            agent_obj = wrapper_agent
+        agent_list.append( agent_obj )
 
     # --- BUILD ENV
-
-
-
     agent_label = args.agent_label
     if agent_label:
         #ss+='_'+agent_label
@@ -110,11 +122,10 @@ def main():
     spec._kwargs['num_rigid']=int(args.num_rigid)
     spec._kwargs['num_items']=int(args.num_items)
 
-    env = make(env_label, agents, game_state_file)
+    env = make(env_label, agent_list, game_state_file)
     env._num_bonus_powerups = int(args.num_bonus_powerups)
     env._num_bonus_bombs = int(args.num_bonus_bombs)
     env._num_bomb_drops = float(args.num_bomb_drops)
-    env.model._reward_system = args.rewards
 
 
 
@@ -122,7 +133,7 @@ def main():
     global_env = env
     training_agent_factory = None
     found_training_agent=False
-    for agent in agents:
+    for agent in agent_list:
 
         if agent.learner:   # assume only 1 agent has learner=True
 
@@ -160,20 +171,34 @@ def main():
     # does MemTron go here instead?
     env = TransformedEnv(env, visualize=args.render) # using TransformedEnv, multi-agent env
 
+    print(env.action_space)
+    print(env.observation_space)
+
     #env = DummyVecEnv([lambda: env])  # single-proc if we are rendering
 
     log_dir = agent_folder
     env = Monitor(env, log_dir, allow_early_resets=True)
     base_env = env
 
-    ENABLE_MEMTRON=True # this should really be a setting on the specific agent, not hardcoded into the training system
-    if ENABLE_MEMTRON:
+    pomsettings.pomset.args.memtron = int(pomsettings.pomset.args.memtron)
+    pomsettings.pomset.args.futron = int(pomsettings.pomset.args.futron)
+    pomsettings.pomset.args.centron = int(pomsettings.pomset.args.centron )
+
+
+    if pomsettings.pomset.args.memtron:
         example_obs = pommerman.obs_transformer.ObsTransformer.load_obs()
         example_obs = pommerman.obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
         obs_shape = example_obs.shape
-        memtron_env = pommerman.memtron.MemtronEnv(env, obs_shape)
+        memtron_env = pommerman.memtron.MemtronEnv(env, obs_shape,enable_futron=pomsettings.pomset.args.futron)
 
         base_env = memtron_env
+
+    if pomsettings.pomset.args.centron:
+        print('CENTRON: ON')
+        ce_env = pommerman.memtron.CentronEnv(base_env)
+        base_env=ce_env
+    else:
+        print('CENTRON: OFF')
 
 
     if not args.render and int(args.procs):
@@ -193,7 +218,7 @@ def main():
     if KALEID_ENV:
         env = KaleidoscopeVecEnv(env)
 
-    for a in agents:
+    for a in agent_list:
         # tf.sess is started here once for each learning agent... as long as PPO2.__init___(_init_setup_model=True)
         # even without that does not help.
         a.initialize(env, lr)  # DUMMY ENV to be replaced...
@@ -220,12 +245,12 @@ def main():
 
 
     if args.shuffle_agents:
-        random.shuffle(agents)
+        random.shuffle(agent_list)
 
     # this does not work: constants.NUM_WOOD = 0
     # because this constant has already been copied into gym registry kwargs in above __init__ calls
 
-    for a in agents:
+    for a in agent_list:
         a._character.start_ammo = int(args.start_ammo)
         a._character.delta_ammo = int(args.delta_ammo)
 
@@ -237,27 +262,31 @@ def main():
         os.makedirs(args.record_json_dir)
 
 
-    atexit.register(functools.partial(clean_up_agents, agents))
+    atexit.register(functools.partial(clean_up_agents, agent_list))
 
     maxlen_perf_q = 3
     perf_q = collections.deque()
 
 
-    # continue stats where we left off
-    #rdf, loop, n_eps = load_history_stats(ss)
-
 
     train_hist_csv_fn = dir + 'train_hist.csv'
     n_steps=0
 
+
     try:
-        rdf = pd.read_csv(train_hist_csv_fn ,index_col=False)
-        n_steps = rdf['steps'].iloc[-1]     # pickup where we left off
+        rdf = pd.read_csv(train_hist_csv_fn, index_col=False)
+        n_steps = rdf['steps'].iloc[-1]  # pickup where we left off
     except:
-        rdf=pd.DataFrame(columns=['steps', 'steps_delta', 'avg_steps', 'mins', 'eps_r_mean', 'lr'])
+        rdf = pd.DataFrame(
+            columns=['steps', 'steps_delta', 'mins', 'eps_r_mean', 'eps_r_std', 'eps_len_mean', 'eps_len_std', 'lr',
+                     'rew'])
+
+    # continue stats where we left off
+    #rdf, loop, n_eps = load_history_stats(ss)
+
+
 
     num_timesteps_k=int(args.num_timesteps_k)
-
 
     agent_runner = training_agent_factory.get_runner(env)
 
@@ -268,27 +297,48 @@ def main():
         # nondeterministic, exploration run
 
         c1 = timeit.default_timer()
-        agent_runner.run(mode=args.mode, num_timesteps=num_timesteps_k*1000,deterministic = False)
+        eval_games=100
+        res = agent_runner.run(mode=args.mode, num_timesteps=num_timesteps_k*1000,deterministic = True, eval_games=eval_games)
         c2 = timeit.default_timer()
         delta_mins = (c2-c1)/60.0
 
         n_steps_added = num_timesteps_k*1000
-        agent_runner.reset()
 
         n_steps += n_steps_added
 
-        rdf = rdf.append({
-            'steps': n_steps,
-            'steps_delta': n_steps_added,
-            'eps_r_mean':agent_runner.episode_reward_mean,
-            'mins': delta_mins,
-            'lr': training_agent.sbl_agent.lr,
+
+        if args.mode=='TRAIN':
+            dictt={
+                'steps': n_steps,
+                'steps_delta': n_steps_added,
+                'eps_r_mean':agent_runner.perf_dict['ep_r_mean'],
+                'eps_r_std':agent_runner.perf_dict['ep_r_std'],
+                'eps_len_mean':agent_runner.perf_dict['ep_len_mean'],
+                'eps_len_std':agent_runner.perf_dict['ep_len_std'],
+                'mins': delta_mins,'e'
+                'lr': training_agent.sbl_agent.lr,
+                'rew': pomsettings.pomset.args.reward1_str, }
+        else:
+            dictt={
+                'eval_games': eval_games,
+                'eval_score_std': res,
+                'mins': delta_mins,
             #'epsilon': training_agent.epsilon_current
-                          },
-                         ignore_index=True)
+                          }
+
+        try:
+            rdf = pd.read_csv(train_hist_csv_fn, index_col=False)
+            rdf = rdf.append(dictt, ignore_index=True)
+            rdf.to_csv(train_hist_csv_fn,index=False)
+        except Exception as e:
+            print('Failed reading/writing train_hist_csv')
+            print(e,str(e))
+            pass
+
+
         #print(rdf)
 
-        rdf.to_csv(train_hist_csv_fn,index=False)
+        agent_runner.reset()
 
     try:
         agent_runner.close()

@@ -4,3 +4,7 @@ class PomSettings:
     pass
 
 pomset = PomSettings()
+
+# use in emergency only.
+# can search for this to find cases to improve.
+dirty_stash = {}

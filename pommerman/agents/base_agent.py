@@ -11,8 +11,8 @@ class BaseAgent:
     def __init__(self, character=characters.Bomber):
         self._character = character
 
-    def reset(self):
-        self._character.reset()
+    #def reset(self):
+    #    self._character.reset()
 
 
     def __getattr__(self, attr):

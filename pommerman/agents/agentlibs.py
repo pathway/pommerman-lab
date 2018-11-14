@@ -57,7 +57,7 @@ def _test_tumble_action():
         for a in range(0,6):
             print("a",a,name_action(a),"tmbl",tmbl,name_tumble(tmbl), 'tumbl_action', tumble_action(a,tmbl), name_action ( tumble_action(a,tmbl)) )
 
-_test_tumble_action()
+#_test_tumble_action()
 
 class LocalClipTransformer:
     def txf_obs(self, obs):
