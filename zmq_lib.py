@@ -47,7 +47,7 @@ def zmq_recv_array(socket, flags=0, copy=True, track=False):
 
 
 
-
+import multipom
 import random
 
 # based on:
@@ -62,7 +62,10 @@ class FutronRemote():
         #  Socket to talk to server
         #print("Connecting to futron server…")
         socket = self.context.socket(zmq.REQ)
-        ports=[5555,] #5556,]
+
+        baseport=multipom.PORT_FUTRON
+        portcount=multipom.PROCS_FUTRON
+        ports=[baseport + i for i in range(0,portcount)]
         port=random.choice(ports)
         socket.connect("tcp://localhost:"+str(port))
         zmq_send_array(socket, futron_stacked_obs)

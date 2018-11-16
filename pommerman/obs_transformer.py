@@ -423,6 +423,9 @@ import stats_help
 #layer:-1 = all, n=single layer, [2,6,7]=few layers
 def _inspect_layered_obs(obs, layer=-1, dim=3, small=True,offset=0,layer_kind='agent'):
 
+    import traceback
+    traceback.print_stack()
+
     stats_help._print_object_info('_inspect_layered_obs', obs)
 
     if layer_kind=='agent': keys = ObsTransformer.layer_keys_agent()

@@ -18,7 +18,7 @@ The collapsing works in the following manner:
 from .. import constants
 from .. import utility
 from . import v0
-
+import json
 
 class Pomme(v0.Pomme):
     '''The second hardest pommerman env. v1 addes a collapsing board.'''

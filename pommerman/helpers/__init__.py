@@ -15,6 +15,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     agent_type, agent_control = agent_string.split("::")
 
     agent_label = None
+    agent_icon = None
     if "+" in agent_control: agent_control, agent_label, agent_icon = agent_control.split("+")
 
 
@@ -60,7 +61,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     elif agent_type == "sbl":
         agent_instance = agents.StableBaselinesAgentFactory(algorithm=agent_control)
     elif agent_type == "remote":
-        agent_instance = agents.AgentRemote()
+        agent_instance = agents.AgentRemote(port_list_string=agent_control)
     elif agent_type == "wrap":
         agent_instance = agents.NullAgent()
         agent_instance.is_wrap=True
@@ -69,9 +70,11 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     # all agents
     agent_instance.config_string = agent_string
 
+    if agent_label or agent_icon:
+        agent_instance.agent_image = agent_icon
+
     # labelled agents only
     if agent_label:
-        agent_instance.agent_image = agent_icon
         agent_instance.folder = agent_label
         print(agent_instance.folder,agent_instance.agent_image)
 

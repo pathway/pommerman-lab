@@ -95,6 +95,7 @@ def main():
     agent_list = []
     for agent_id, agent_string in enumerate(args.agents.split(",")):
         agent_obj = helpers.make_agent_from_string(agent_string, agent_id+1000)
+        print(type(agent_obj))
         if hasattr(agent_obj,'wrap_index'):
             wrapper_agent = agents.WrapperAgent()
             wrap_index = agent_obj.wrap_index

@@ -190,17 +190,27 @@ class ForwardModel(object):
                 return [constants.Action.Stop.value, 0, 0]
 
         ret = []
-        for agent in agents:
+        actions={}
+
+        #execute in random order
+        agent_order=[0,1,2]
+        random.shuffle(agent_order)
+
+        for idx in agent_order :
             if is_communicative:
-                ret.append(act_with_communication(agent))
+                actions[idx]=act_with_communication(agents[idx])
             else:
-                ret.append(act_ex_communication(agent))
+                actions[idx]=act_ex_communication(agents[idx])
+
+        for i in [0,1,2]:
+            ret.append(actions[i])
         return ret
 
     def get_ally_enemies_0based(self, agent_object):
         aa_teammate_index = agent_object._character.teammate.value - 10
         aa_enemy_indexes = [en.value - 10 for en in agent_object._character.enemies]
-        return aa_teammate_index, aa_enemy_indexes
+
+        return agent_object._character.agent_id, aa_teammate_index, aa_enemy_indexes
 
 
     def step(self,actions,
@@ -645,9 +655,9 @@ class ForwardModel(object):
                 # give all living opponents death bounty / teammate death penalty
                 for aa in alive_agents:
                     if aa.agent_id != killed_agent.agent_id:
-                        aa_teammate_index, aa_enemy_indexes = self.get_ally_enemies_0based( aa )
+                        self_id, aa_teammate_index, aa_enemy_indexes = self.get_ally_enemies_0based( aa )
 
-                        if killed_agent.agent_id == aa_teammate_index:
+                        if killed_agent.agent_id == aa_teammate_index or killed_agent.agent_id==self_id:
                             self._track_agent_actions_extra[aa.agent_id]['deaths_ally'] += 1
                         elif killed_agent.agent_id in aa_enemy_indexes:
                             self._track_agent_actions_extra[aa.agent_id]['deaths_enemy'] += 1
@@ -673,7 +683,7 @@ class ForwardModel(object):
                         self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
 
                         # determine enemies/allies of killer
-                        killed_teammate_index, killed_enemy_indexes = self.get_ally_enemies_0based(agent)
+                        self_id, killed_teammate_index, killed_enemy_indexes = self.get_ally_enemies_0based(agent)
 
                         if killer_agent_id == killed_teammate_index:
                             self._track_agent_actions_extra[killer_agent_id]['kill_ally'] += 1

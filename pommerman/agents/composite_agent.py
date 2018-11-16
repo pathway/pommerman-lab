@@ -87,7 +87,28 @@ from ..agents import stable_baselines_agent
 import gym
 from stable_baselines.common.vec_env import DummyVecEnv
 
-def agent_worker_routine(worker_url, context=None):
+
+
+
+import zlib
+import _pickle as pickle
+
+def send_pickle(socket, obj, flags=0, protocol=-1):
+    """pickle an object, and zip the pickle before sending it"""
+    z = pickle.dumps(obj, protocol)
+    return socket.send(z, flags=flags)
+
+def recv_pickle(socket, flags=0, protocol=-1):
+    """inverse of send_zipped_pickle"""
+    z = socket.recv(flags)
+    return pickle.loads(z)
+
+
+from pommerman import pomsettings
+
+from abc import ABC
+
+def agent_worker_routine(worker_url, context=None, thread_info=None):
 
     example_obs = obs_transformer.ObsTransformer.load_obs()
     example_obs = obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
@@ -108,13 +129,19 @@ def agent_worker_routine(worker_url, context=None):
     dummyenv = DummyVecEnv([lambda: env])
 
     lr=0.0001
-    agent_folder='agent-folder'
+    agent_folder=thread_info['agent-folder'] # ''agent-ppo20-teamkick2-bak1'
+
+    # object
+    pomsettings.pomset.args = ABC()
+    pomsettings.pomset.args.futron = thread_info['futron']
+    pomsettings.pomset.args.centron = True
 
     a.initialize(dummyenv, lr)
     a.folder=agent_folder
     a.sbl_agent.pom_load_model(a.folder)  # Load should be in top level agent class, not inner class
     a.sbl_agent.inner_agent.set_learning_rate(lr)
-    a.set_env(env)
+    a.set_env(dummyenv)
+    a.sbl_agent.env=dummyenv
 
     """Worker routine"""
     context = context or zmq.Context.instance()
@@ -127,25 +154,33 @@ def agent_worker_routine(worker_url, context=None):
     while True:
 
         #print('RCV WAIT server pid',pid)
-        observation = zmq_recv_array(socket, )
+        #observation = recv_pickle(socket, )
+        observation = zmq_recv_array(socket)
         #print('RCVd server pid',pid)
-        prediction = act.predict(observation)
+
+        #print(observation)
+        action, _states = a.sbl_agent.inner_agent.predict(observation)
 
         #stats_help._print_object_info('prediction',prediction)
-        #obs_transformer._inspect_layered_obs(prediction,dim=4,layer_kind='futron',small=False)
+        #obs_transformer._inspect_layered_obs(observation,dim=3,layer_kind='agent',small=False)
 
         #print('SENDING server pid',pid)
-        zmq_send_array(socket, prediction, )
+        zmq_send_array(socket, action, )
         c+=1
         if c%100==0:
             print('.', end='')
         if c%1000==0:
             sys.stdout.flush()
 
+        # reload every so often
+        if c%50000==0:
+            print(a.sbl_agent.env)
+            a.sbl_agent.pom_load_model(a.folder)
+
         #print('SENT server pid',pid)
 
 
-def agent_server( port=7111):
+def agent_server( agent_folder, port=7111, futron=False):
     """Server routine"""
 
     url_worker = "inproc://agent_workers_"+str(port)
@@ -166,7 +201,8 @@ def agent_server( port=7111):
 
     # Launch pool of worker threads
     #for i in range(1): ## single thread for now!
-    thread = threading.Thread(target=agent_worker_routine, args=(url_worker,))
+    thread_info={'agent-folder': agent_folder,'futron':futron}
+    thread = threading.Thread(target=agent_worker_routine, args=(url_worker,None, thread_info))
     thread.start()
     #time.sleep(4)
 
@@ -184,24 +220,53 @@ import random
 
 import pommerman.agents.base_agent
 
+from pommerman.memtron import Memtron, Centron
+import pommerman.obs_transformer
+
 # based on:
 #  http://zguide.zeromq.org/py:mtserver
 #  http://zguide.zeromq.org/py:hwclient
 class AgentRemote(base_agent.BaseAgent):
-    def __init__(self,ports=[7111,]):
+    memtron=None
+    centron=None
+
+    def __init__(self,character=characters.Bomber, port_list_string="7111"):
+        self._character = character
+
         self.context = zmq.Context()
-        self.ports = ports
+        self.ports = port_list_string.split( "|" )
         pass
 
-    def act(self, obs):
+    def act(self, obs,action_space=None):
         #  Socket to talk to server
         #print("Connecting to futron server…")
         socket = self.context.socket(zmq.REQ)
 
         port=random.choice(self.ports)
-        socket.connect("tcp://localhost:"+str(port))
+        connstr="tcp://localhost:"+str(port)
+        #print(connstr)
+        socket.connect(connstr)
 
-        zmq_send_array(socket, obs)
+        #print(obs)
+
+        if type(obs)==dict:
+            ot = pommerman.obs_transformer.ObsTransformer()
+            obs = ot.obs_preproc_strategy(obs,strat='board_3d')
+
+        if obs.shape[2]==20: # no memtron
+            if not self.memtron:
+                self.memtron = Memtron(obs.shape,enable_futron=bool(pomsettings.pomset.args.futron) )
+            obs = self.memtron._memerate(obs)
+
+            if int(pomsettings.pomset.args.centron):
+                if not self.centron:
+                    self.centron = Centron()
+                obs = self.centron.center(obs)
+
+
+        #send_pickle(socket, obs) # send dict
+        zmq_send_array(socket, obs) # send np
+
         #  Get the reply.
         action = zmq_recv_array(socket)
         #print("Received reply ") #%s [ %s ]" % (request, message))

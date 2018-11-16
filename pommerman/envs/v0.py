@@ -21,6 +21,7 @@ from .. import pomsettings
 import random
 import os
 
+from ..immortatron import Immortatron
 
 class Pomme(gym.Env):
     '''The base pommerman env.'''
@@ -58,12 +59,10 @@ class Pomme(gym.Env):
         self._is_partially_observable = is_partially_observable
         self._env = env
 
+        self.immortatron = Immortatron()
+
         self.training_agent = None
         self.model = forward_model.ForwardModel()
-
-        self.immortatron_folder = 'deaths-8-kick/'
-        self.immortatron_mode = None #'R' # W:write,R:Read,None:none
-        self.immortatron_init_death_prob = 1.0
 
 
         # This can be changed through set_render_mode
@@ -252,19 +251,19 @@ class Pomme(gym.Env):
 
     def reset(self):
         assert (self._agents is not None)
-        self.started_from_death = True # always start with default
+        self.started_from_death = False # always start with default
 
-        if self.immortatron_mode=='R':
+        if self.immortatron.mode=='R':
             rnd = random.uniform(0.0,1.0)
-            if rnd <=self.immortatron_init_death_prob:
+            if rnd <=self.immortatron.init_death_prob:
                 print('Deathtron roll HIT')
                 try:
                     # pick a random file from death folder
                     # game_state_file = ...
-                    randfile = random.choice(os.listdir(self.immortatron_folder))  # change dir name to whatever
+                    randfile = random.choice(os.listdir(self.immortatron.folder))  # change dir name to whatever
                     print('Loading:',randfile)
                     # load
-                    self.set_init_game_state(self.immortatron_folder+randfile)
+                    self.set_init_game_state(self.immortatron.folder+randfile)
                     self.started_from_death=True
                     print('Loaded:', randfile)
                 except Exception as e:
@@ -356,7 +355,9 @@ class Pomme(gym.Env):
 
         shaped_reward = self._get_rewards_shaped()
 
-        if self.immortatron_mode=='W' and done and not self.started_from_death:
+        #print('[ immort ] -- ',done,self.immortatron.mode,self.started_from_death)
+
+        if done and self.immortatron.mode=='W' and not self.started_from_death:
             azr=standard_reward[0]
             print('Agent 0 standard reward:',azr )
 
@@ -370,7 +371,7 @@ class Pomme(gym.Env):
                     import random, string
                     randhash = ''.join(random.choices(string.ascii_letters + string.digits, k=16))
 
-                    self.save_json(self.immortatron_folder,prefix=randhash,info=state)
+                    self.save_json(self.immortatron.folder,prefix=randhash,info=state)
                 save_death(0)
                 save_death(5)
                 save_death(10)

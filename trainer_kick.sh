@@ -1,15 +1,19 @@
+#!/bin/bash
 set -x
 
 # ppo20-2018-11-10-Rwoodburn-1053
 agent=ppo20-teamkick  #$2 #ppo20-2018-11-10-Rwoodburn-1053
-agent=ppo20-teamkick2  #$2 #ppo20-2018-11-10-Rwoodburn-1053
+agent=ppo20-teamkick3  #$2 #ppo20-2018-11-10-Rwoodburn-1053
 #lr=0.0003
 lr=0.0001
 
 #regime=near-std
 #regime=burn
-#regime=team-kick
-regime=solo-kick
+
+regime=team-kick
+regime=team-kick-immortron
+
+#regime=solo-kick
 #regime=team
 #regime=bom
 #regime=murd
@@ -44,10 +48,13 @@ fi
 # use std regime
 if [[ "$1" == "EVAL" ]]; then
     mode=EVAL; CUD=""
-	regime=std
+	#regime=std-autokick
 fi
 if [[ "$1" == "EVAL_REND" ]]; then
     mode=EVAL_REND; CUD=""
+	#regime=std-autokick
+	#regime=std-autokick
+	#regime=std
 	#regime=std
 	#regime=team
 fi

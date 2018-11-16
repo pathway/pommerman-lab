@@ -987,7 +987,6 @@ class StableBaselinesAgentFactory(BaseAgent):
         if type(obs)==dict:
             obs = self.featurize(obs)
 
-
         if obs.shape[2]==20: # no memtron
             if not self.memtron:
                 self.memtron = Memtron(obs.shape,enable_futron=bool(pomsettings.pomset.args.futron) )
@@ -997,6 +996,11 @@ class StableBaselinesAgentFactory(BaseAgent):
                 if not self.centron:
                     self.centron = memtron.Centron()
                 obs = self.centron.center(obs)
+
+
+        #obs_transformer._inspect_layered_obs(obs,dim=3,offset=20,layer_kind='agent',small=False)
+        #obs_transformer._inspect_layered_obs(obs,dim=3,layer_kind='agent',small=False)
+        #obs_transformer._inspect_layered_obs(obs,dim=3,offset=40,layer_kind='futron',small=False)
 
         action, _states = self.sbl_agent.inner_agent.predict(obs, deterministic=deterministic)
         return action

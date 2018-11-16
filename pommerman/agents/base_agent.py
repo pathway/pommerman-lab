@@ -16,8 +16,8 @@ class BaseAgent:
 
 
     def __getattr__(self, attr):
-        if not hasattr(self,'_character'):
-            return None
+        #if not hasattr(self,'_character'):
+        #    return None
         return getattr(self._character, attr)
         '''
         print('baseagent getattr',attr)

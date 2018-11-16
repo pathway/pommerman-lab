@@ -44,14 +44,22 @@ class MyAgent(DockerAgentRunner):
         dummyenv = DummyVecEnv([lambda: env])
 
         factory = pommerman.agents.stable_baselines_agent.StableBaselinesAgentFactory(algorithm='ppo20')
+
+        self._agent_start = factory.initialize(dummyenv,0.001)
+        agent_folder='agent-ppo20-starter'
+        self._agent_start.pom_load_model(agent_folder)
+
         self._agent_main = factory.initialize(dummyenv,0.001)
         agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1055a-good2-avg75-test01'
         self._agent_main.pom_load_model(agent_folder)
 
-        self._agent_start = factory.initialize(dummyenv,0.001)
-        agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1050-bak2--test02'
-        self._agent_start.pom_load_model(agent_folder)
+        self._agent_kick = factory.initialize(dummyenv,0.001)
+        agent_folder='agent-ppo20-teamkick3'
+        self._agent_main.pom_load_model(agent_folder)
 
+        # self._agent_collapse = factory.initialize(dummyenv,0.001)
+        # agent_folder='agent-collapse-01'
+        # self._agent_main.pom_load_model(agent_folder)
 
         # need to init, really just for obs space and action space
 
@@ -75,10 +83,6 @@ class MyAgent(DockerAgentRunner):
             obs = ot.obs_preproc_strategy(obs,strat='board_3d')
             #print('type(obs)',type(obs))
 
-        deterministic=True
-        if DETERMINISTIC_UNSTUCK:
-            if self.pos_same_count > 10: deterministic=False
-
         if obs.shape[2]==20: # no memtron
             if not self.memtron:
                 self.memtron = pommerman.memtron.Memtron(obs.shape,enable_futron=False )
@@ -87,10 +91,19 @@ class MyAgent(DockerAgentRunner):
                 self.centron = pommerman.memtron.Centron()
             obs = self.centron.center(obs)
 
-        if org_obs['step_count']>50:
-            action, _states = self._agent_main.inner_agent.predict(obs, deterministic=deterministic)
-        else:
+        deterministic=True
+        if DETERMINISTIC_UNSTUCK:
+            if self.pos_same_count > 10: deterministic=False # doesnt really help
+
+        if org_obs['step_count']>500 and "v1" in org_obs['game_env'].lower(): #collaps
+            #action, _states = self._agent_collapse.inner_agent.predict(obs, deterministic=deterministic)
+            pass
+        elif org_obs['step_count']<50:
             action, _states = self._agent_start.inner_agent.predict(obs, deterministic=deterministic)
+        elif org_obs['can_kick']:
+            action, _states = self._agent_kick.inner_agent.predict(obs, deterministic=deterministic)
+        else:
+            action, _states = self._agent_main.inner_agent.predict(obs, deterministic=deterministic)
 
         return int(action) #self._agent.act(observation, deterministic=True, action_space=action_space)
 

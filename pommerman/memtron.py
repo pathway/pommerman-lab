@@ -90,10 +90,11 @@ class deep_net_keras:
     def load(self):
         try:
             self.model = keras.models.load_model(self.filepath)
-            print('Load keras model: OK')
+            print('Load keras model: OK '+self.filepath)
             return self.model
-        except:
-            print('Load keras model: FAIL')
+        except Exception as e:
+            print('Load keras model: FAIL '+self.filepath)
+            print( e, str(e) )
             return None
 
     def save(self):
@@ -317,7 +318,7 @@ class Futron:
     example_obs = None
     layer_count = FUTRON_LAYERS_OUT # static is not good. use method
 
-    def __init__(self,input_shape,futron_storage_key='futron_storage',model_path='futron_model_2p2f.keras'):
+    def __init__(self,input_shape,futron_storage_key='futron_storage',model_path='futron_model_01.keras'): #futron_model_2p2f.keras'):
         """
         futron_model_01.keras : futron_deep_net_keras_1
         futron_model_2p2f.keras : futron_deep_net_keras_2
@@ -1410,12 +1411,12 @@ import zmq
 import sys
 
 
-def futron_worker_routine(worker_url, context=None):
+def futron_worker_routine(worker_url, futron_model_path, context=None):
 
     example_obs = obs_transformer.ObsTransformer.load_obs()
     example_obs = obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs, strat='board_3d')
     obs_shape = example_obs.shape
-    futron = Futron(obs_shape)
+    futron = Futron(obs_shape, futron_storage_key=futron_model_path)
 
     """Worker routine"""
     context = context or zmq.Context.instance()
@@ -1466,17 +1467,26 @@ def futron_server( port=5555):
     workers.bind(url_worker)
 
     # Launch pool of worker threads
-    #for i in range(1):
-    thread = threading.Thread(target=futron_worker_routine, args=(url_worker,))
-    thread.start()
+    futron_model_path = "futron_model_01.keras"
+    threadcount=1
+    # increasing this causes problems, not sure why:
+    #
+    # Load keras model: FAIL futron_model_01.keras
+    # pop from empty list pop from empty list
+    #
+
+    print(str(threadcount)+' threads')
+    for i in range(threadcount):
+        thread = threading.Thread(target=futron_worker_routine,  args=(url_worker,futron_model_path))
+        thread.start()
     #time.sleep(4)
 
-    zmq.proxy(clients, workers)
-
-    # We never get here but clean up anyhow
-    clients.close()
-    workers.close()
-    context.term()
-
+    try:
+        zmq.proxy(clients, workers)
+    except:
+        # We never get here but clean up anyhow
+        clients.close()
+        workers.close()
+        context.term()
 
 
