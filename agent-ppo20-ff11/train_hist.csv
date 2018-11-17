@@ -1,0 +1,5 @@
+steps,steps_delta,avg_steps,mins,eps_r_mean,lr
+100000,100000,,1.933437719633124,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f41bc49c4a8>,0.1
+200000,100000,,1.9162321592166944,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f8814412780>,0.01
+300000,100000,,1.9878107978166857,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f3f1a1ed278>,0.01
+400000,100000,,1.943670131066756,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f60040b6400>,0.01

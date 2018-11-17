@@ -26,6 +26,14 @@ from pommerman import make
 from pommerman import utility
 
 
+from pommerman import pomsettings
+from abc import ABC
+pomsettings.pomset.args = ABC()
+#object
+pomsettings.pomset.args.futron = False
+pomsettings.pomset.args.centron = True
+pomsettings.pomset.args.randblaststrength = False
+
 def run(args, num_times=1, seed=None):
     config = args.config
     record_pngs_dir = args.record_pngs_dir

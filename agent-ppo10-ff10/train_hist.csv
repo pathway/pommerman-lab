@@ -1,0 +1,13 @@
+steps,steps_delta,avg_steps,mins,eps_r_mean,lr
+1000.0,1000.0,,4.460229186216505,,0.0001
+2000.0,1000.0,,0.14241360229983305,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7facfc237b70>,0.0001
+22000.0,20000.0,,0.4132166130002588,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f2500309a58>,0.0001
+122000.0,100000.0,,1.8533415119168544,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f49c5d30828>,0.0001
+222000.0,100000.0,,1.7259010912831096,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f5b882d5fd0>,0.0001
+322000.0,100000.0,,1.7536142589834829,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7fadd84ad0b8>,0.0001
+422000.0,100000.0,,1.7702419025998095,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7fc0205e5128>,0.0001
+522000.0,100000.0,,1.7518376297331997,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7fc108654198>,0.0001
+622000.0,100000.0,,1.8226728682498408,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f3b943ae198>,0.0001
+722000.0,100000.0,,1.737942617716423,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f8cc0431160>,0.0001
+822000.0,100000.0,,1.7297694134167008,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f818028d358>,0.0001
+922000.0,100000.0,,1.7432703458665249,<stable_baselines.ppo2.ppo2.PPO2 object at 0x7f09cd88fc18>,0.0001

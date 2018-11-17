@@ -1,0 +1,2 @@
+steps,steps_delta,mins,eps_r_mean,eps_r_std,eps_len_mean,eps_len_std,lr,rew
+100000,100000,10.802968580566812,0.0053,0.012120643547270913,23.94,13.171043998104327,0.01,0.2*woodburn+0.3*pueater
