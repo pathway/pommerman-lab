@@ -1,6 +1,6 @@
 '''Entry point into the agents module set'''
 from .base_agent import BaseAgent
-from .composite_agent import NullAgent, WrapperAgent, AgentRemote
+from .composite_agent import NullAgent, WrapperAgent, AgentRemote, PommitronAgent
 from .docker_agent import DockerAgent
 from .player_agent import PlayerAgent, PlayerAgentBlocking
 from .http_agent import HttpAgent

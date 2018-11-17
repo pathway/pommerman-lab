@@ -200,6 +200,12 @@ class ObsTransformer(object):
                   'aux__y','aux__steps_full','aux__steps_chunk25','aux__steps_mod25'  #20
                   ]
 
+    def layer_keys__futron_clear():
+        ''' which layers should futron zero out?'''
+        return ['aux__can_kick','aux__blast_strength','aux__ammo','aux__steps_full','aux__steps_chunk25','aux__steps_mod25']
+        # 'aux__x', 'aux__y'
+        # decided to keep these
+
     @staticmethod
     def layer_keys_futron():
         return  [
@@ -267,6 +273,17 @@ class ObsTransformer(object):
 
         #print(layer)
 
+
+    @staticmethod
+    def clear_futron_layers(obs):
+        keys = ObsTransformer.layer_keys_agent()
+        futron_clear_keys = ObsTransformer.layer_keys__futron_clear()
+        for k in keys:
+            if k in futron_clear_keys:
+                lay=keys.index(k)
+                obs=obs[:, :, lay]=0
+                # note this clears a single moment-layer (20), not full stack (44)
+        return obs
 
 
     @staticmethod

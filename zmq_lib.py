@@ -25,6 +25,23 @@ def tprint(msg):
 # see https://pyzmq.readthedocs.io/en/latest/serialization.html
 
 
+def zmq_recv(socket, flags=0, copy=True, track=False):
+    msg = socket.recv(flags=flags, copy=copy, track=track)
+    return msg
+
+def zmq_send(socket, A, flags=0, copy=True, track=False):
+    return socket.send(A, flags, copy=copy, track=track)
+
+
+def zmq_recv_json(socket, flags=0, copy=True, track=False):
+    md = socket.recv_json(flags=flags)
+    return md
+
+def zmq_send_json(socket, jsonable, flags=0):
+    return socket.send_json(jsonable, flags)
+
+
+
 def zmq_send_array(socket, A, flags=0, copy=True, track=False):
     """send a numpy array with metadata"""
     md = dict(

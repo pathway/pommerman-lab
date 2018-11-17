@@ -12,6 +12,7 @@ class CompositeAgent(base_agent.BaseAgent):
 
     def __init__(self, character=characters.Bomber):
         self._character = character
+
         self.agents['random']=random_agent.RandomAgent()
         self.agents['simple'] = simple_agent.SimpleAgent()
 
@@ -29,6 +30,117 @@ class CompositeAgent(base_agent.BaseAgent):
 
         res = self.agents[chosen_agent].act(obs, action_space)
         return res
+
+
+
+class PommitronAgent(base_agent.BaseAgent):
+    """"""
+    memtron_futron=None
+    memtron_nofutron=None
+    centron=None
+
+    pos_hist=None
+    pos_same_count=0
+
+    def __init__(self, character=characters.Bomber):
+        self._character = character
+
+        env = gym.Env()
+        env.action_space = gym.spaces.discrete.Discrete(6)
+
+        layers=44
+        low = np.zeros( [11,11,layers] )
+        high = np.ones( [11,11,layers] )
+        env.observation_space = gym.spaces.box.Box( low, high )
+        env.num_envs = 1
+        dummyenv = DummyVecEnv([lambda: env])
+
+        factory = pommerman.agents.stable_baselines_agent.StableBaselinesAgentFactory(algorithm='ppo20')
+
+        self._agent_start = factory.initialize(dummyenv,0.001)
+        agent_folder='agent-ppo20-starter'
+        self._agent_start.pom_load_model(agent_folder)
+
+        self._agent_main = factory.initialize(dummyenv,0.001)
+        agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1055a-good2-avg75-test01'
+        agent_folder='agent-ppo20-teamkick3-bak3-imort02'
+        self._agent_main.pom_load_model(agent_folder)
+
+        self._agent_kick = factory.initialize(dummyenv,0.001)
+        agent_folder='agent-ppo20-teamkick3-bak3-imort02'
+        self._agent_kick.pom_load_model(agent_folder)
+
+        # self._agent_collapse = factory.initialize(dummyenv,0.001)
+        # agent_folder='agent-collapse-01'
+        # self._agent_main.pom_load_model(agent_folder)
+
+        # need to init, really just for obs space and action space
+
+    def act(self, obs, action_space):
+
+        # 'game_type': 2, 'game_env': 'pommerman.envs.v0:Pomme',
+        # 'position': [1,9], 'blast_strength': 4, 'can_kick': False, 'teammate': 13, 'ammo': 1,
+        # 'enemies': [ 10, 12, 9], 'step_count': 0}
+        import copy
+        org_obs = copy.deepcopy(obs)
+
+        #print('type(obs)',type(obs))
+        if type(obs)==dict:
+            if obs['step_count']==0:
+                self.pos_hist=obs['position']
+            else:
+                if obs['position']==self.pos_hist: self.pos_same_count+=1
+                else: self.pos_same_count=0
+
+            ot = pommerman.obs_transformer.ObsTransformer()
+            obs = ot.obs_preproc_strategy(obs,strat='board_3d')
+            #print('type(obs)',type(obs))
+
+        layer_obs=copy.deepcopy(obs)
+
+        if obs.shape[2]==20: # no memtron
+            if not self.memtron_futron:
+                self.memtron_futron = pommerman.memtron.Memtron(obs.shape,enable_futron=True )
+                self.memtron_nofutron = pommerman.memtron.Memtron(obs.shape, enable_futron=False)
+            obs_futron = self.memtron_futron._memerate(obs)
+            obs_nofutron = self.memtron_nofutron._memerate(obs)
+            if not self.centron:
+                self.centron = pommerman.memtron.Centron()
+            obs_futron = self.centron.center(obs_futron)
+            obs_nofutron = self.centron.center(obs_nofutron)
+
+        DETERMINISTIC_UNSTUCK=False
+        deterministic=True
+        if DETERMINISTIC_UNSTUCK:
+            if self.pos_same_count > 10: deterministic=False # doesnt really help
+
+        if org_obs['step_count']>500 and "v1" in org_obs['game_env'].lower(): #collaps
+            agent_label='collapse'
+        elif org_obs['step_count'] < 50: agent_label='start'
+        elif org_obs['can_kick']: agent_label='kick'
+        else: agent_label='main'
+
+        #if np.sum(obs[:,:,2])==0 and np.sum(obs[:,:,4])>0:
+        #    agent_label = 'start'
+
+        print('enemy',np.sum(obs[:,:,2]),'wood',np.sum(obs[:,:,4]),org_obs['step_count'],agent_label)
+
+        if agent_label == 'start': action, _states = self._agent_start.inner_agent.predict(obs_nofutron, deterministic=deterministic)
+        if agent_label == 'collapse': action, _states = self._agent_collapse.inner_agent.predict(obs_futron, deterministic=deterministic)
+        if agent_label == 'main': action, _states = self._agent_main.inner_agent.predict(obs_futron, deterministic=deterministic)
+        if agent_label == 'kick':
+            obs_futron[:,:,12]=1
+            action, _states = self._agent_kick.inner_agent.predict(obs_futron, deterministic=deterministic)
+
+        return int(action) #self._agent.act(observation, deterministic=True, action_space=action_space)
+
+
+
+
+
+
+
+
 
 
 class NullAgent:
@@ -108,6 +220,8 @@ from pommerman import pomsettings
 
 from abc import ABC
 
+import multipom
+
 def agent_worker_routine(worker_url, context=None, thread_info=None):
 
     example_obs = obs_transformer.ObsTransformer.load_obs()
@@ -173,7 +287,7 @@ def agent_worker_routine(worker_url, context=None, thread_info=None):
             sys.stdout.flush()
 
         # reload every so often
-        if c%50000==0:
+        if c%multipom.REMOTE_AGENT_RELOAD_STEPS==0 and multipom.REMOTE_AGENT_RELOAD:
             print(a.sbl_agent.env)
             a.sbl_agent.pom_load_model(a.folder)
 

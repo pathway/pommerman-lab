@@ -281,6 +281,7 @@ def main():
         rdf = pd.DataFrame(
             columns=['steps', 'steps_delta', 'mins', 'eps_r_mean', 'eps_r_std', 'eps_len_mean', 'eps_len_std', 'lr',
                      'rew'])
+        rdf.to_csv(train_hist_csv_fn, index=False)
 
     # continue stats where we left off
     #rdf, loop, n_eps = load_history_stats(ss)

@@ -19,7 +19,7 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
     if "+" in agent_control: agent_control, agent_label, agent_icon = agent_control.split("+")
 
 
-    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines","dopamine","sbl","wrap","remote"]
+    assert agent_type in ["comp", "player", "random", "docker", "test", "tensorforce","krl","baselines","dopamine","sbl","wrap","remote","pommitron"]
 
     agent_instance = None
 
@@ -33,6 +33,8 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.SimpleAgent()
     elif agent_type == "random":
         agent_instance = agents.RandomAgent()
+    elif agent_type == "pommitron":
+        agent_instance = agents.PommitronAgent()
     elif agent_type == "docker":
 
         #port = agent_id + 1000

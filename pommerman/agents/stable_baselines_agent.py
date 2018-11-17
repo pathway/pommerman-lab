@@ -702,9 +702,6 @@ class StableBaselinesBridgedAgent_Pomm(object):
             return
 
 
-def rndstr(ff):
-    return "{0:.2f}".format(round(ff, 3))
-
 
 from pommerman.memtron import *
 
@@ -722,6 +719,11 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
     def run(self, mode, num_timesteps=None, num_episodes=None, eval_games=10, max_episode_timesteps=None, deterministic=False,
             episode_finished=None, summary_report=None, summary_interval=None, timesteps=None, episodes=None
             ):
+
+        ZMQ_SCORE = False
+        REDIS = False
+        MPQ_SCORE = True
+
 
         import json
         if mode == "TRAIN":
@@ -790,6 +792,22 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
 
             if REDIS:
                 rq_perf = redislib.redpom_q('perfq1')
+
+            if ZMQ_SCORE:
+                self.zcontext = zmq.Context()
+                zsocket = self.zcontext .socket(zmq.REQ)
+                #baseport = multipom.PORT_FUTRON
+                #portcount = multipom.PROCS_FUTRON
+                #ports = [baseport + i for i in range(0, portcount)]
+                #port = random.choice(ports)
+                zport=9999
+                zsocket.connect("tcp://localhost:" + str(zport))
+
+            if MPQ_SCORE:
+                from multiprocessing.connection import Client
+                mpq_address = ('localhost', 9999)
+
+
             #self.agent.env.envs[0].env.gym.model._end_if_training_agent_dies=False
             obs = self.agent.env.reset()
 
@@ -874,38 +892,35 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                         total_res[my_id]['config'] = cs
 
 
-                    if REDIS:
+                    if False: #REDIS:
                         # send to redis q
-                        #rq_perf.enq(res)
+                        rq_perf.enq(res)
                         pass
+
+                    if ZMQ_SCORE:
+                        zmq_send_json(zsocket, res)
+
+                    if MPQ_SCORE:
+                        mpq_conn = Client(mpq_address, )
+                        mpq_conn.send(res)
+                        mpq_conn.send('close')
+                        mpq_conn.close()
 
                     total_res = scoreboard.add( total_res, res )
                     print(total_res)
                     res = scoreboard.init()
+                    scoreboard.print(total_res)
 
-                    print("")
-                    print('#\t W\t T\t L\t games\t',games)
-                    SCORE_WIN = 1.0
-                    SCORE_LOSE= -1.0
-                    SCORE_TIE = 0.0
-                    for idx,r in enumerate(total_res):
-                        score = r['win']*SCORE_WIN + r['tie'] * SCORE_TIE + r['lose'] * SCORE_LOSE
+            if ZMQ_SCORE:
+                zsocket.close()
 
-                        if games:
-                            ratio = score/games
-                            if idx == 0: learn_agent_score = ratio
-                        else: ratio = 0.0
-                        print(idx,'\t',r['win'],'\t',r['tie'],'\t',r['lose'],'\t', rndstr(score), rndstr(ratio), '%20s' % r['config'])
-
-                        if games:
-                            print(idx, ' \t ',rndstr(r['win']/games),'\t',  rndstr(r['tie']/games),'\t', rndstr(r['lose']/games),  )
 
             print('FINAL SCORE:',learn_agent_score)
             return learn_agent_score
 
         else: print('INVALID MODE..')
 
-        if False: # REDIS:
+        if REDIS: #False:  REDIS:
             while True:
                 q = rq_perf.deq()
                 if not q: break

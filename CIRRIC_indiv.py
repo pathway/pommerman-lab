@@ -119,13 +119,21 @@ def build_cmd( env_label, agent_label='test-agent-01',
 
         portstr=get_port_str(multipom.PORT_AGENT_KICK,multipom.PROCS_AGENT)
         opp += ["remote::{}++agent-kick".format(portstr)]
-        #opp += ["player::arrows"]
 
+        portstr=get_port_str(multipom.PORT_AGENT_KICK,multipom.PROCS_AGENT)
+        opp += ["remote::{}++agent-kick".format(portstr)]
+
+        portstr=get_port_str(multipom.PORT_AGENT_KICK,multipom.PROCS_AGENT)
+        opp += ["remote::{}++agent-kick".format(portstr)]
+
+        #opp += ["player::arrows"]
+        '''
         portstr=get_port_str(multipom.PORT_AGENT_MAIN,multipom.PROCS_AGENT)
         opp += ["remote::{}++agent-main".format(portstr)]
 
         portstr=get_port_str(multipom.PORT_AGENT_START,multipom.PROCS_AGENT)
         opp += ["remote::{}++agent-start".format(portstr)]
+        '''
 
     opp_str=",".join(opp)
 
@@ -148,7 +156,13 @@ def build_cmd( env_label, agent_label='test-agent-01',
     cmds += ["--env="+env_label]
 
     if rew_stage == -99:    reward1_str = "0.1*woodburn+0.1*pueater+0.5*std+0.5*theydie-ffa+0.2*kickcool+10.0*bombman"
+
+    #if rew_stage == -94:    reward1_str = "5.0*woodburn+1.0*pueater+5.0*std+3.0*theydie-team+500.0*bombman"
+    if rew_stage == -94:    reward1_str = "1.0*bombman"  # purebomb
+
     if rew_stage==-88:      reward1_str = "0.1*woodburn+0.1*pueater+0.5*std+0.5*theydie-ffa+1.0*kickcool+0.0*bombman+1.0*murder"
+
+    if rew_stage==-2:       reward1_str = "0.02*woodburn+0.03*pueater+0.10*survival-time"
 
     if rew_stage==-1:       reward1_str = "0.2*woodburn+0.3*pueater+1.0*survival-time"
     elif rew_stage == 0:    reward1_str = "0.2*woodburn+0.3*pueater+0.1*std+0.1*theydie-ffa"
@@ -323,15 +337,39 @@ class murder_regime:
                 wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0] # just for checking FPS
                 rew_stage=94
 
+            elif regime == 'team-nokick':
+                wts_autokick=[0.0,1.0]
+                wts_wood=[0.5,0.5]
+                wts_blaststrength=[0.0,1.0]
+                envstage = 0 #100  # full team
+                wts_specials=[0.1, 0.9]
+                #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
+                wts_opp= [0.0,1.0,0.0,0.0,  0.0, 0.0,0.0] # just for checking FPS
+                rew_stage=-94
+
+
+
             elif regime == 'team-kick-immortron':  # for training to avoid death by simpleagent
                 wts_autokick=[1.0,0.0]
                 wts_wood=[1.0,0.0]
                 wts_blaststrength=[0.0,1.0]
-                envstage = 100  # full team
+                envstage = 0  # pure ffa
                 wts_specials=[0.0, 1.0]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
                 wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0] # just for checking FPS
                 rew_stage=94
+
+
+            elif regime == 'team-kick-immortron-self':  # for training to avoid death by simpleagent
+                wts_autokick=[1.0,0.0]
+                wts_wood=[1.0,0.0]
+                wts_blaststrength=[0.0,1.0]
+                envstage = 0  # pure ffa
+                wts_specials=[0.0, 1.0]
+                #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
+                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0] # just for checking FPS
+                rew_stage=94
+
 
 
 

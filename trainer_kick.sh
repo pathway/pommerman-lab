@@ -2,8 +2,10 @@
 set -x
 
 # ppo20-2018-11-10-Rwoodburn-1053
-agent=ppo20-teamkick  #$2 #ppo20-2018-11-10-Rwoodburn-1053
-agent=ppo20-teamkick3  #$2 #ppo20-2018-11-10-Rwoodburn-1053
+agent=ppo20-teamkick   # $2 #ppo20-2018-11-10-Rwoodburn-1053
+agent=ppo20-teamkick3  # $2 #ppo20-2018-11-10-Rwoodburn-1053
+agent=ppo20-teamkick3-bak3-imort02
+agent=ppo20-teamkick3-bak3-imort03
 #lr=0.0003
 lr=0.0001
 
@@ -11,6 +13,7 @@ lr=0.0001
 #regime=burn
 
 regime=team-kick
+regime=team-kick-immortron-self
 regime=team-kick-immortron
 
 #regime=solo-kick
