@@ -6,6 +6,8 @@ agent=ppo20-teamkick   # $2 #ppo20-2018-11-10-Rwoodburn-1053
 agent=ppo20-teamkick3  # $2 #ppo20-2018-11-10-Rwoodburn-1053
 agent=ppo20-teamkick3-bak3-imort02
 agent=ppo20-teamkick3-bak3-imort03
+agent=ppo20-kick-000
+agent=ppo20-kick-000-megakick
 #lr=0.0003
 lr=0.0001
 
@@ -15,7 +17,7 @@ lr=0.0001
 regime=team-kick
 regime=team-kick-immortron-self
 regime=team-kick-immortron
-
+regime=team-kick-megakick
 #regime=solo-kick
 #regime=team
 #regime=bom

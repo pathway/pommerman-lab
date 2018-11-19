@@ -1,0 +1,10 @@
+python futron_serve_multi.py
+
+./REMOTE_AGENT_multi-start.sh
+./REMOTE_AGENT_multi-kick.sh
+
+./trainer_burn.sh TRAIN
+
+python -m pommerman.eval_server
+python multi_eval.py trainer_burn.sh
+./trainer_burn.sh EVAL_REND

@@ -35,14 +35,14 @@ class CompositeAgent(base_agent.BaseAgent):
 
 class PommitronAgent(base_agent.BaseAgent):
     """"""
-    memtron_futron=None
+    memtron_futron_old=None
     memtron_nofutron=None
     centron=None
 
     pos_hist=None
     pos_same_count=0
 
-    def __init__(self, character=characters.Bomber):
+    def __init__(self, character=characters.Bomber,futron_is_remote=True):
         self._character = character
 
         env = gym.Env()
@@ -58,16 +58,16 @@ class PommitronAgent(base_agent.BaseAgent):
         factory = pommerman.agents.stable_baselines_agent.StableBaselinesAgentFactory(algorithm='ppo20')
 
         self._agent_start = factory.initialize(dummyenv,0.001)
-        agent_folder='agent-ppo20-starter'
+        agent_folder='agent-ppo20-starter-nufut-102'
         self._agent_start.pom_load_model(agent_folder)
 
-        self._agent_main = factory.initialize(dummyenv,0.001)
-        agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1055a-good2-avg75-test01'
-        agent_folder='agent-ppo20-teamkick3-bak3-imort02'
-        self._agent_main.pom_load_model(agent_folder)
+        #self._agent_main = factory.initialize(dummyenv,0.001)
+        #agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1055a-good2-avg75-test01'
+        #agent_folder='agent-ppo20-teamkick3-bak3-imort03'
+        #self._agent_main.pom_load_model(agent_folder)
 
         self._agent_kick = factory.initialize(dummyenv,0.001)
-        agent_folder='agent-ppo20-teamkick3-bak3-imort02'
+        agent_folder='agent-ppo20-teamkick3-bak3-imort03'
         self._agent_kick.pom_load_model(agent_folder)
 
         # self._agent_collapse = factory.initialize(dummyenv,0.001)
@@ -99,38 +99,39 @@ class PommitronAgent(base_agent.BaseAgent):
         layer_obs=copy.deepcopy(obs)
 
         if obs.shape[2]==20: # no memtron
-            if not self.memtron_futron:
-                self.memtron_futron = pommerman.memtron.Memtron(obs.shape,enable_futron=True )
-                self.memtron_nofutron = pommerman.memtron.Memtron(obs.shape, enable_futron=False)
-            obs_futron = self.memtron_futron._memerate(obs)
-            obs_nofutron = self.memtron_nofutron._memerate(obs)
+            if not self.memtron_futron_old:
+                self.memtron_futron_old = pommerman.memtron.Memtron(obs.shape,enable_futron=True )
+                #self.memtron_futron_new = pommerman.memtron.Memtron(obs.shape,enable_futron=True,futron_model_path='futron_model_10_2p4f.keras' )
+            obs_futron_old = self.memtron_futron_old._memerate(obs)
+            #obs_futron_new = self.memtron_futron_new._memerate(obs)
+
             if not self.centron:
                 self.centron = pommerman.memtron.Centron()
-            obs_futron = self.centron.center(obs_futron)
-            obs_nofutron = self.centron.center(obs_nofutron)
+            obs_futron_old = self.centron.center(obs_futron_old)
+            #obs_futron_new = self.centron.center(obs_futron_new)
 
         DETERMINISTIC_UNSTUCK=False
         deterministic=True
         if DETERMINISTIC_UNSTUCK:
-            if self.pos_same_count > 10: deterministic=False # doesnt really help
+            if self.pos_same_count > 20: deterministic=False # doesnt really help
 
         if org_obs['step_count']>500 and "v1" in org_obs['game_env'].lower(): #collaps
             agent_label='collapse'
         elif org_obs['step_count'] < 50: agent_label='start'
         elif org_obs['can_kick']: agent_label='kick'
-        else: agent_label='main'
+        else: agent_label='start'
 
         #if np.sum(obs[:,:,2])==0 and np.sum(obs[:,:,4])>0:
         #    agent_label = 'start'
 
         print('enemy',np.sum(obs[:,:,2]),'wood',np.sum(obs[:,:,4]),org_obs['step_count'],agent_label)
 
-        if agent_label == 'start': action, _states = self._agent_start.inner_agent.predict(obs_nofutron, deterministic=deterministic)
-        if agent_label == 'collapse': action, _states = self._agent_collapse.inner_agent.predict(obs_futron, deterministic=deterministic)
-        if agent_label == 'main': action, _states = self._agent_main.inner_agent.predict(obs_futron, deterministic=deterministic)
+        if agent_label == 'start': action, _states = self._agent_start.inner_agent.predict(obs_futron_old, deterministic=deterministic)
+        #if agent_label == 'collapse': action, _states = self._agent_collapse.inner_agent.predict(obs_futron_old, deterministic=deterministic)
+        #if agent_label == 'main': action, _states = self._agent_main.inner_agent.predict(obs_futron_old, deterministic=deterministic)
         if agent_label == 'kick':
-            obs_futron[:,:,12]=1
-            action, _states = self._agent_kick.inner_agent.predict(obs_futron, deterministic=deterministic)
+            obs_futron_old[:,:,12]=1
+            action, _states = self._agent_kick.inner_agent.predict(obs_futron_old, deterministic=deterministic)
 
         return int(action) #self._agent.act(observation, deterministic=True, action_space=action_space)
 
@@ -273,10 +274,19 @@ def agent_worker_routine(worker_url, context=None, thread_info=None):
         #print('RCVd server pid',pid)
 
         #print(observation)
-        action, _states = a.sbl_agent.inner_agent.predict(observation)
 
-        #stats_help._print_object_info('prediction',prediction)
-        #obs_transformer._inspect_layered_obs(observation,dim=3,layer_kind='agent',small=False)
+        action, _states = a.sbl_agent.inner_agent.predict(observation,deterministic=True)
+
+        if False:
+            stats_help._print_object_info('observation', observation)
+            print('')
+            print('--- REMOTE AGENT -----------')
+            print('LAYER1')
+            obs_transformer._inspect_layered_obs(observation,dim=3,layer_kind='agent',small=False)
+            print('LAYER1')
+            obs_transformer._inspect_layered_obs(observation,dim=3,offset=20,layer_kind='agent',small=False)
+            print('FUTRON')
+            obs_transformer._inspect_layered_obs(observation,dim=3,offset=40,layer_kind='futron22',small=False)
 
         #print('SENDING server pid',pid)
         zmq_send_array(socket, action, )
@@ -294,7 +304,7 @@ def agent_worker_routine(worker_url, context=None, thread_info=None):
         #print('SENT server pid',pid)
 
 
-def agent_server( agent_folder, port=7111, futron=False):
+def agent_server( agent_folder, port=7111, futron=True):
     """Server routine"""
 
     url_worker = "inproc://agent_workers_"+str(port)

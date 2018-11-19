@@ -8,19 +8,14 @@ RUN . $VENV/bin/activate && \
     apt-get -y update && apt install -y libopenmpi-dev && pip install mpi4py \
  && pip install gym jsonmerge keras tensorflow zmq sklearn stable_baselines flask tensorforce docker  ruamel_yaml
 
-ADD ./examples/docker-agent /agent
-
-ADD . /pommerman
+ADD . /agent
 #end @TODO
-
-
-RUN cd /py && . $VENV/bin/activate
 
 EXPOSE 10080
 
-ENV NAME pombase
+ENV NAME pom
 
-WORKDIR /py
+WORKDIR /agent
 
 ENTRYPOINT /bin/bash
 #service ssh restart && bash

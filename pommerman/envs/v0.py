@@ -20,8 +20,10 @@ from .. import utility
 from .. import pomsettings
 import random
 import os
+import rcutil
 
 from ..immortatron import Immortatron
+
 
 class Pomme(gym.Env):
     '''The base pommerman env.'''
@@ -260,7 +262,7 @@ class Pomme(gym.Env):
                 try:
                     # pick a random file from death folder
                     # game_state_file = ...
-                    randfile = random.choice(os.listdir(self.immortatron.folder))  # change dir name to whatever
+                    randfile = rcutil.get_rand_file(self.immortatron.folder)  # change dir name to whatever
                     print('Loading:',randfile)
                     # load
                     self.set_init_game_state(self.immortatron.folder+randfile)
@@ -369,7 +371,7 @@ class Pomme(gym.Env):
                     state = self.pop_game_stack(index)
 
                     import random, string
-                    randhash = ''.join(random.choices(string.ascii_letters + string.digits, k=16))
+                    randhash = rcutil.get_rand_string(16)
 
                     self.save_json(self.immortatron.folder,prefix=randhash,info=state)
                 save_death(0)

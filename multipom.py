@@ -1,8 +1,14 @@
 # process counts
-PROCS_FUTRON=15
-#PROCS_AGENT=5 #normal
-PROCS_AGENT=15 # pure self-play
-PROCS_EVAL=25
+if 0:
+    PROCS_FUTRON=5
+    #PROCS_AGENT=5 #normal
+    PROCS_AGENT=5 #15 # pure self-play
+    PROCS_EVAL=20
+else:
+    PROCS_FUTRON=7
+    #PROCS_AGENT=5 #normal
+    PROCS_AGENT=4 #15 # pure self-play
+    PROCS_EVAL=10
 
 # base ports
 PORT_FUTRON=5550

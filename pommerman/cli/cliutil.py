@@ -34,12 +34,13 @@ def get_args():
 	parser.add_argument("--procs", default="50", help="Threads")
 	parser.add_argument("--memtron", default="1", help="Memtron")
 	parser.add_argument("--futron", default="0", help="Futron")
+	parser.add_argument("--futron_is_remote", default="0", help="Futron remote")
 	parser.add_argument("--centron", default="1", help="Centron")
 	parser.add_argument("--reward1_str", default="1.0*std", help="Reward")
 
 	parser.add_argument("--maxeplen", default="800", help="Max episode length")
 	parser.add_argument("--autokick", default="0", help="All agents always have kick? y/n")
-	parser.add_argument("--randblaststrength", default="1", help="Random starting blaststrength")
+	parser.add_argument("--randblaststrength", default="0", help="Random starting blaststrength")
 	parser.add_argument("--eval_games", default="100", help="Threads")
 	parser.add_argument("--env",
 						default="PommeFFACompetition-v0",

@@ -6,13 +6,16 @@ shellcmd=sys.argv[1]
 
 print('[agent_serve_multi] shellcmd {} multipom.PROCS_EVAL {}'.format(shellcmd,multipom.PROCS_EVAL))
 
-server_cmd_format_str = './{} EVAL'.format(shellcmd)
+server_cmd_format_str = '/bin/bash ./{} EVAL'.format(shellcmd)
 
 final_cmd_strings = []
 for i in range(0,multipom.PROCS_EVAL):
     final_cmd_strings.append(server_cmd_format_str)
 
 print(final_cmd_strings)
+
+#import os
+#os.exit()
 
 # this breaks very cleanly :)
 multiport.blocking_multiproc_launch(final_cmd_strings)

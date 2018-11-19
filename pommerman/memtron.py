@@ -13,8 +13,8 @@ config.gpu_options.allow_growth = True
 session = K.tf.Session(config=config)
 '''
 
-REDIS = True
-REDIS_READ = True and REDIS
+REDIS = False
+REDIS_READ = False and REDIS
 REDIS_WRITE = False and REDIS
 
 
@@ -74,7 +74,7 @@ POMPREDICTOR_LAYERS_OUT=13
 
 
 
-
+import rcutil
 
 class deep_net_keras:
 
@@ -90,7 +90,9 @@ class deep_net_keras:
     def load(self):
         try:
             self.model = keras.models.load_model(self.filepath)
+            self.compile()
             print('Load keras model: OK '+self.filepath)
+
             return self.model
         except Exception as e:
             print('Load keras model: FAIL '+self.filepath)
@@ -98,10 +100,19 @@ class deep_net_keras:
             return None
 
     def save(self):
+        # turn off ctrl-C
+        rcutil.signal_install__int_null()
+
         self.compile()
         self.model.save(self.filepath, overwrite=True, include_optimizer=True)
 
+        # restore ctrl-C
+        rcutil.signal_install__int_default()
+
     def load_or_init(self):
+        # turn off ctrl-C
+        #rcutil.signal_install__int_null()
+
         if not self.load():
             #with tf.device(tf_device):
             self.create_model()
@@ -109,6 +120,9 @@ class deep_net_keras:
 
             #global keras_graph
             #keras_graph = tf.get_default_graph()
+
+        # restore ctrl-C
+        #rcutil.signal_install__int_default()
 
     def create_model(self):
         self._create_model( self.input_shapes)
@@ -132,15 +146,15 @@ class deep_net_keras:
     def fit(self,x_train, y_train,x_test, y_test):
         batch_size = self.batch_size
         epochs=10
-        tb=keras.callbacks.TensorBoard(log_dir='./tb_logs', histogram_freq=0, batch_size=32,
+        tb=keras.callbacks.TensorBoard(log_dir='./tb_logs', histogram_freq=0, batch_size=self.batch_size,
                                      write_graph=True,
-                                     write_grads=True, write_images=True, embeddings_freq=0)
+                                     write_grads=False, write_images=True, embeddings_freq=0)
         self.model.fit(x_train, y_train,
                   batch_size=batch_size,
                   epochs=epochs,
                   verbose=1,
                   validation_data=(x_test, y_test),
-                       #callbacks=[tb,]
+                       callbacks=[tb,]
 
                        )
 
@@ -275,10 +289,18 @@ import sklearn.model_selection
 # That could be file or in redis.
 # Then we pick random games and play the whole game.
 
-
+MEMTRON_FILESYSTEM_WRITE=False
+MEMTRON_FILESYSTEM_READ=True
+import rcutil
+import _pickle as cPickle
+import gzip
 
 class EnvMem:
     count=0
+
+    memfile_paths=[]
+    memfile_folder_list='memtron/memlist.pkl'
+    memfile_folder='memtron/mem/'
 
     def __init__(self,storage_key='futron_storage'):
         if REDIS_READ:
@@ -294,15 +316,43 @@ class EnvMem:
             self.storage_set.sadd( tupl )
             self.storage_list.lpush( tupl )
 
+        if MEMTRON_FILESYSTEM_WRITE:
+            # random name
+            memfile_path = self.memfile_folder + rcutil.get_rand_string(32)+'.pkl'
+
+            #write memory to file
+            cPickle.dump(tupl, gzip.open(memfile_path, 'wb'))
+
+            self.memfile_paths.append( memfile_path )
+            if len(self.memfile_paths)%10000==0:
+                cPickle.dump(self.memfile_paths, gzip.open(self.memfile_folder_list, 'wb'))
+
         self.count += 1
         SAVE_FREQ = 1000
         pass
 
     # get random mems
-    def sample(self, batch_size):
+    def sample(self, batch_size,set='TRAIN'):
         if REDIS_READ:
             res= self.storage_set.srandbatch(batch_size)
             return res
+        if MEMTRON_FILESYSTEM_READ:
+            if not len(self.memfile_paths):
+                # get file list
+                self.memfile_paths = os.listdir(self.memfile_folder)
+
+            # random selection
+            files = random.sample(self.memfile_paths, batch_size)
+            smpl=[]
+            for f in files:
+                fp = gzip.open(self.memfile_folder+f, 'rb')  # This assumes that primes.data is already packed with gzip
+                smpl.append( cPickle.load(fp) )
+                fp.close()
+
+            return smpl
+
+        print('EnvMem.Sample with no Storage Reader')
+        return None
 
     # get random sequences
     '''
@@ -382,7 +432,7 @@ class Futron:
     def mems_to_np_pair(self,mems):
         x = []
         y = []
-        m: object
+        #m: object
         for m in mems:
 
             #print(m[0][0].shape)
@@ -427,7 +477,88 @@ class Futron:
 
 
     def get_futron_layers_3d(self,npa):
-        return npa[:, :, [8,9] ]
+        return npa[:, :, 8 ]
+
+
+    def fetch_batch__2p4f(self,batch_size=32):
+        # fetch samples 2 from past and 4 from future
+        mems_raw = self.env_mem.sample(batch_size)
+        if not mems_raw: #print("no memories");
+            return None, None
+
+        x_fused=[]
+        y_fused=[]
+
+        # which parts of the memories are we fetching?
+        for rec in mems_raw:
+            #stats_help._print_object_info('mem rec',rec)
+            pastron_stack=rec[6]
+            # 4 obs in array
+
+            # oldest is 0
+            p0=pastron_stack[0]
+            p0=obs_transformer.ObsTransformer.clear_futron_layers(p0)
+
+            p1=pastron_stack[1]
+            p1=obs_transformer.ObsTransformer.clear_futron_layers(p1)
+
+            #print('fetch_batch__2p4f')
+            #obs_transformer._inspect_layered_obs(p1,layer=-1,layer_kind='agent')
+
+            # ignore this memory if the past has blanks?
+            # decided not to.
+            #if np.count_nonzero( p1 )>0.0:
+
+            x_fuse = np.concatenate([p0,p1], axis=2)
+            x_fused.append(x_fuse)
+
+            # newest is 3
+            future_stack_offset=2
+            ffs=[]
+            for i_stack in range(0,12):
+                lyy=self.get_futron_layers_3d( pastron_stack[future_stack_offset+i_stack] )
+                ffs.append( np.expand_dims( lyy, axis=2) )
+
+            # fs[0:2]
+            fs=[]
+            fs.append( ffs[0] )
+            fs.append( ffs[0] )
+
+
+            lay=ffs[2:5]
+            summm=np.concatenate( lay, axis=2)
+            mx = np.expand_dims( summm.max(axis=2), axis=2)
+            if False:
+                stats_help._print_object_info("futron 2-5 lay",lay)
+                stats_help._print_object_info("futron 2-5 summ",summm)
+                stats_help._print_object_info("futron 2-5 mx",mx)
+
+            fs.append( mx)
+
+            lay=ffs[5:15]
+            summm=np.concatenate( lay, axis=2)
+            mx = np.expand_dims( summm.max(axis=2), axis=2)
+            if False:
+                stats_help._print_object_info("futron 5-15 lay",lay)
+                stats_help._print_object_info("futron 5-15 summ",summm)
+                stats_help._print_object_info("futron 5-15 mx",mx)
+
+            fs.append( mx)
+
+            y_fuse = np.concatenate( fs, axis=2)
+
+            if False:
+                stats_help._print_object_info("fs",fs)
+                obs_transformer._inspect_layered_obs(x_fuse,layer=[9],dim=3,small=False,layer_kind='agent' )
+                obs_transformer._inspect_layered_obs(x_fuse,layer=[9],offset=20,dim=3,small=False,layer_kind='agent' )
+                obs_transformer._inspect_layered_obs(x_fuse,layer=[8],dim=3,small=False,layer_kind='agent' )
+                obs_transformer._inspect_layered_obs(x_fuse,layer=[8],offset=20,dim=3,small=False,layer_kind='agent' )
+                obs_transformer._inspect_layered_obs(y_fuse,dim=3,small=False,layer_kind='futron24' )
+
+            y_fused.append(y_fuse)
+
+        return x_fused, y_fused
+
 
 
     def fetch_batch__2p2f(self,batch_size=32):
@@ -492,14 +623,19 @@ class Futron:
         #print(self.model.model.summary())
 
         if eval_only:
-            x_all, y_all = self.fetch_batch__2p2f(batch_size=1024)
+            x_all, y_all = self.fetch_batch__2p4f(batch_size=1024)
             x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(x_all, y_all, )
         else:
             print("TRAINUP")
             for iter in range(0,50):
-                print ('*** Itern ',iter)
-                x_all, y_all = self.fetch_batch__2p2f(batch_size=256)
+
+
+
+                print ('*** Fetching Itern ',iter)
+                x_all, y_all = self.fetch_batch__2p4f(batch_size=20*256)
                 print('fetched recs:',len(x_all))
+
+
 
                 stats_help._print_object_info('x_all',x_all)
                 stats_help._print_object_info('y_all',x_all)
@@ -514,20 +650,32 @@ class Futron:
                 # kn.create_model()
                 # kn.compile()
 
+                print(' ----- EVAL ------ ')
+                for i in range(0,40):
+                    self.sample_predict(x_test,y_test)
+
+
+                print(' ----- FIT ------ ')
                 self.model.fit(x_train, y_train, x_test, y_test, )
                 self.model.eval(x_test, y_test)
+
+                if iter%10==0:
+                    print("SAVING")
+                    self.model.save()
 
             print("SAVING")
             self.model.save()
 
+
+    def sample_predict(self,x_test,y_test):
         # randomly look to try to find one record, that has some bombs/flames
         z=None
         tries=0
         while z is None:
             ind = random.randint(0, len(x_test)-1)
             if np.sum( y_test[ind] ) or tries>10:
-                z = numpy.expand_dims(x_test[ind], 0)
-                zy = numpy.expand_dims(y_test[ind], 0)
+                z = np.expand_dims(x_test[ind], 0)
+                zy = np.expand_dims(y_test[ind], 0)
             tries+=1
 
         layer = 0
@@ -544,15 +692,15 @@ class Futron:
 
 
         print('Before0')
-        obs_transformer._inspect_layered_obs(z,[8,9],small=False,dim=4)
+        obs_transformer._inspect_layered_obs(z,[8,9],small=False,dim=4)             # flame+bomb past 0
         print('Before1')
-        obs_transformer._inspect_layered_obs(z,[8,9],offset=20,small=False,dim=4)
+        obs_transformer._inspect_layered_obs(z,[8,9],offset=20,small=False,dim=4)   # flame+bomb past 1
 
         print('After0 - True')
-        obs_transformer._inspect_layered_obs(zy,[0,1,2,3],small=False,dim=4,layer_kind='futron22')
+        obs_transformer._inspect_layered_obs(zy,[0,1,2,3],small=False,dim=4,layer_kind='futron24') # flame,bomb,tick,power for futron22
 
         print('After -Futron predicted')
-        obs_transformer._inspect_layered_obs(ypred,[0,1,2,3],small=False,dim=4,layer_kind='futron22')
+        obs_transformer._inspect_layered_obs(ypred,[0,1,2,3],small=False,dim=4,layer_kind='futron24')
 
         '''
         for row in range(0,FUTRON_LAYERS_OUT): #range(0, 13):
@@ -848,7 +996,7 @@ class Rememberator():
 
 
 PASTRON = True
-PAST_STORE_LEN = 4  # how long an obs history to store in memory store? can be longer
+PAST_STORE_LEN = 15  # how long an obs history to store in memory store? can be longer
 PAST_OUT_LEN = 2    # how long an obs history to output from memtron (input to other models)? can be shorter.
 REMEMBERATOR = False
 FUTRON = True
@@ -878,7 +1026,7 @@ class Memtron():
 
     enable_futron=True
 
-    def __init__(self, obs_in_shape, enable_futron=False, futron_storage_key='futron_storage'):
+    def __init__(self, obs_in_shape, enable_futron=True, futron_is_remote=True, futron_storage_key='futron_storage',futron_model_path='futron_model_01.keras'):
         '''
         self.action_space = self.inner_env.action_space
         #self.observation_space = self.inner_env.observation_space
@@ -903,9 +1051,12 @@ class Memtron():
             self.rememberator = Rememberator(self.obs_in_shape)
         if FUTRON and self.enable_futron:
             input_shapes = [(obs_in_shape[0], obs_in_shape[1], obs_in_shape[2]*PAST_OUT_LEN,), ]
-            # we dont need to build it in, we use remote call instead
-            #self.futron = Futron(input_shapes,futron_storage_key)
-            self.futron_remote = FutronRemote()
+            # we dont ALWAYS need to build it in, we use remote call instead
+            self.futron_is_remote=futron_is_remote
+            if futron_is_remote:
+                self.futron_remote = FutronRemote()
+            else:
+                self.futron = Futron(input_shapes,futron_storage_key,model_path=futron_model_path)
 
 
     def _memerate(self, obs):
@@ -962,7 +1113,10 @@ class Memtron():
             if self.enable_futron:
                 # futron inputs: rememberator
                 futron_stacked_obs = obs_arraystack_fuse(stack)
-                future = self.futron_remote.predict(futron_stacked_obs)
+                if self.futron_is_remote:
+                    future = self.futron_remote.predict(futron_stacked_obs)
+                else:
+                    future = self.futron.predict(futron_stacked_obs)
 
                 DEBUG_FUTRON_PREDICT = False
                 if DEBUG_FUTRON_PREDICT:
@@ -1024,14 +1178,15 @@ class Memtron():
             global_obs_layered = ot.featurize_partial(global_obs)
 
             #TODO: Fix this...
-            #self.futron.env_mem.store( self.pastron_prev_np_out,  #0
-            # action, #1
-            # obs,    #2
-            # r,      #3
-            # done,   #4
-            # global_obs_layered['allboards'], #5
-            # self.pastron_prev_stack_store,   #6
-            # agent_obs_raw['step_count'])     #7
+            if not self.futron_is_remote:
+                self.futron.env_mem.store( self.pastron_prev_np_out,  #0
+             action, #1
+             obs,    #2
+             r,      #3
+             done,   #4
+             global_obs_layered['allboards'], #5
+             self.pastron_prev_stack_store,   #6
+             agent_obs_raw['step_count'])     #7
             #
             # what do we really want to store from past?
 
@@ -1048,8 +1203,8 @@ class MemtronEnv(Memtron):
     reward_range=None
     metadata=None
 
-    def __init__(self, inner_env, obs_in_shape=None, enable_futron=True):
-        super().__init__( obs_in_shape, enable_futron=enable_futron )
+    def __init__(self, inner_env, obs_in_shape=None, enable_futron=True,futron_model_path='futron_model_01.keras'):
+        super().__init__( obs_in_shape, enable_futron=enable_futron,futron_model_path=futron_model_path )
         self.inner_env = inner_env
 
         if hasattr(self.inner_env,'num_envs'):

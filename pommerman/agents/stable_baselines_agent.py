@@ -833,6 +833,15 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                 #_prev_last_obs = copy.deepcopy(obs)
                 #obs = self.memtron._memerate(obs)
 
+                if False:
+                    print('--- TRAINING AGENT -----------')
+                    stats_help._print_object_info('obs',obs)
+                    print('LAYER1')
+                    obs_transformer._inspect_layered_obs(obs, dim=4, layer_kind='agent', small=False)
+                    print('LAYER1')
+                    obs_transformer._inspect_layered_obs(obs, dim=4, offset=20, layer_kind='agent', small=False)
+                    print('FUTRON')
+                    obs_transformer._inspect_layered_obs(obs, dim=4, offset=40, layer_kind='futron22', small=False)
 
                 # am NOT using act here!!
                 if IMPOSTER:
@@ -846,9 +855,12 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                 obs, rewards, dones, info = self.agent.env.step(action)
                 step_r.append(rewards[0])
 
+                #sys.exit(1)
+
                 # ingest this transition
 
-                team_mode = 'TEAM'
+                #team_mode = 'TEAM'
+                team_mode = 'INDIV'
 
                 if dones[0]:
 
@@ -996,21 +1008,34 @@ class StableBaselinesAgentFactory(BaseAgent):
         return self._states
 
 
-    def act(self, obs, deterministic=False, action_space=None):
+    def act(self, obs, deterministic=True, action_space=None):
         if IMPOSTER:
             return self.imposter_agent.act( obs )
         if type(obs)==dict:
+            print(obs)
             obs = self.featurize(obs)
 
         if obs.shape[2]==20: # no memtron
             if not self.memtron:
-                self.memtron = Memtron(obs.shape,enable_futron=bool(pomsettings.pomset.args.futron) )
+                example_obs = pommerman.obs_transformer.ObsTransformer.load_obs()
+                example_obs = pommerman.obs_transformer.ObsTransformer.obs_preproc_strategy(example_obs,strat='board_3d')
+                obs_shape = example_obs.shape
+                self.memtron = Memtron(obs_shape,enable_futron=bool(pomsettings.pomset.args.futron),futron_is_remote=bool(pomsettings.pomset.args.futron_is_remote) )
             obs = self.memtron._memerate(obs)
 
             if int(pomsettings.pomset.args.centron):
                 if not self.centron:
                     self.centron = memtron.Centron()
                 obs = self.centron.center(obs)
+
+
+        print('--- TRAINING AGENT -----------')
+        print('LAYER1')
+        obs_transformer._inspect_layered_obs(observation,dim=3,layer_kind='agent',small=False)
+        print('LAYER1')
+        obs_transformer._inspect_layered_obs(observation,dim=3,offset=20,layer_kind='agent',small=False)
+        print('FUTRON')
+        obs_transformer._inspect_layered_obs(observation,dim=3,offset=40,layer_kind='futron22',small=False)
 
 
         #obs_transformer._inspect_layered_obs(obs,dim=3,offset=20,layer_kind='agent',small=False)

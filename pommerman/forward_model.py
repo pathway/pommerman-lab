@@ -43,7 +43,7 @@ class ForwardModel(object):
     _track_agent_actions_invalid_move=None       # actions that could not be exec'd because they were invalid
     _track_agent_actions_invalid_bomb=None       # actions that could not be exec'd because they were invalid
     _track_agent_actions_extra=None         # kicks, dies, kills, etc
-    _end_if_training_agent_dies = True      # TODO: better in train mode
+    _end_if_training_agent_dies = False      # TODO: better in train mode
     r_cum={}
 
     def __init__(self):
@@ -920,6 +920,7 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
                                    'pu_all':0.0,'pu_kick':0.0,'pu_am':0,'pu_rng':0,
                                    'wood_burn':0.0 },
                 'R_FACTOR_INVALID':0.00,
+                'R_FACTOR_CLOCKWISE':0.00,
                 'R_FACTOR_INVALID_MOVE':0.00,
                 'R_FACTOR_INVALID_BOMB':0.00,
                 'R_FACTOR_ATTEMPTS':[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ],
@@ -933,9 +934,13 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['std'] = get_rs()
         rs['std']['R_FACTOR_GAMESCORE']=1.0
 
+        #rs['clockwise']['R_FACTOR_CLOCKWISE']=0.001
 
         rs['jostler'] = get_rs()
         rs['jostler']['R_FACTORS_EXTRA']['jostle'] = 0.01
+
+        rs['anti-jostler'] = get_rs()
+        rs['anti-jostler']['R_FACTORS_EXTRA']['jostle'] = -0.005
 
         rs['survival-time'] = get_rs()
         rs['survival-time']['R_FACTOR_TICK_SURVIVAL'] = 0.001
@@ -967,6 +972,9 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['theydie-ffa'] = get_rs()
         rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.33
         rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
+
+        rs['getkick'] = get_rs()
+        rs['getkick']['R_FACTORS_EXTRA']['get_kick'] = 1.0
 
         rs['kickcool'] = get_rs()
         rs['kickcool']['R_FACTORS_EXTRA']['get_kick'] = 0.05

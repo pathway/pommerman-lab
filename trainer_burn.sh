@@ -2,16 +2,23 @@ set -x
 
 # ppo20-2018-11-10-Rwoodburn-1053
 agent=ppo20-starter #$2 #ppo20-2018-11-10-Rwoodburn-1053
+agent=ppo20-starter-nufut-100 #$2 #ppo20-2018-11-10-Rwoodburn-1053
+agent=ppo20-starter-nufut-101
+agent=ppo20-starter-nufut-102
+agent=ppo20-starter-nufut-105
+agent=ppo20-burn-000
+agent=ppo20-burn-001
 #lr=0.0003
+lr=0.0001
 lr=0.0001
 
 #regime=near-std
-regime=burn
+regime=burn2
 #regime=team
 #regime=bom
 #regime=murd
 #regime=c1
-steps_k=80
+steps_k=240
 
 
 if [[ "$1" == "STATS" ]]; then
@@ -24,7 +31,7 @@ if [[ "$1" == "STATS" ]]; then
 	done
 fi
 if [[ "$1" == "TRAIN" ]]; then
-    mode=TRAIN_REM:50; CUD="0"
+    mode=TRAIN_REM:35; CUD="0"
 fi
 if [[ "$1" == "TRAIN_SM" ]]; then
     mode=TRAIN_REM:10; CUD="0"
@@ -41,12 +48,12 @@ fi
 # use std regime
 if [[ "$1" == "EVAL" ]]; then
     mode=EVAL; CUD=""
-	regime=std
+	#regime=std
 fi
 if [[ "$1" == "EVAL_REND" ]]; then
     mode=EVAL_REND; CUD=""
 	#regime=std
-	regime=team
+	#regime=team
 fi
 
 if [[ "$1" == "FPS" ]]; then

@@ -18,6 +18,7 @@ class Bomber(object):
         self._game_type = game_type
         self.ammo = self.start_ammo
         self.is_alive = True
+        self.blast_strength = 2
         if int(pommerman.pomsettings.pomset.args.randblaststrength):
             self.blast_strength = random.randint(2,4)
         self.can_kick = bool(int(pommerman.pomsettings.pomset.args.autokick))
@@ -80,7 +81,7 @@ class Bomber(object):
         self.ammo = self.start_ammo # ignore the ammo param in this call.  This allows per-agent ammo
         self.is_alive = is_alive
 
-        randblast = random.randint(2,4)
+        randblast = int(pommerman.pomsettings.pomset.args.randblaststrength)
 
         if blast_strength:
             self.blast_strength = blast_strength

@@ -165,6 +165,7 @@ class ObsTransformer(object):
         layer['power_nonkick'] = convrt(layer['power_ExtraBomb'] + layer['power_IncrRange'])
 
         # dedicated layers for state
+        #print('blast_strength',full_obs['blast_strength'])
         layer['aux__can_kick']= np.full_like(board,dtype=np.int64, fill_value=int(full_obs['can_kick']) )
         layer['aux__blast_strength']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['blast_strength']-1.0)/3.0 ) # 0 to 1.0
         layer['aux__ammo']= np.full_like(board,dtype=np.float32, fill_value=float(full_obs['ammo'])/10.0 ) # 0 to 10
@@ -202,7 +203,7 @@ class ObsTransformer(object):
 
     def layer_keys__futron_clear():
         ''' which layers should futron zero out?'''
-        return ['aux__can_kick','aux__blast_strength','aux__ammo','aux__steps_full','aux__steps_chunk25','aux__steps_mod25']
+        return ['Fog','aux__can_kick','aux__blast_strength','aux__ammo','aux__steps_full','aux__steps_chunk25','aux__steps_mod25']
         # 'aux__x', 'aux__y'
         # decided to keep these
 
@@ -215,6 +216,12 @@ class ObsTransformer(object):
     def layer_keys_futron22():
         return  [
                   'Flames0', 'Bomb0', 'Flames1', 'Bomb1',
+                  ]
+
+    @staticmethod
+    def layer_keys_futron24():
+        return  [
+                  'Flames0', 'Flames1', 'Flames2-5', 'Flames5-15',
                   ]
 
 
@@ -281,7 +288,7 @@ class ObsTransformer(object):
         for k in keys:
             if k in futron_clear_keys:
                 lay=keys.index(k)
-                obs=obs[:, :, lay]=0
+                obs[:, :, lay]=0
                 # note this clears a single moment-layer (20), not full stack (44)
         return obs
 
@@ -438,16 +445,17 @@ class ObsTransformer(object):
 import stats_help
 
 #layer:-1 = all, n=single layer, [2,6,7]=few layers
-def _inspect_layered_obs(obs, layer=-1, dim=3, small=True,offset=0,layer_kind='agent'):
+def _inspect_layered_obs(obs: object, layer: object = -1, dim: object = 3, small: object = True, offset: object = 0, layer_kind: object = 'agent') -> object:
 
     import traceback
-    traceback.print_stack()
+    #traceback.print_stack()
 
-    stats_help._print_object_info('_inspect_layered_obs', obs)
+    #stats_help._print_object_info('_inspect_layered_obs', obs)
 
     if layer_kind=='agent': keys = ObsTransformer.layer_keys_agent()
     elif layer_kind=='futron': keys = ObsTransformer.layer_keys_futron()
     elif layer_kind=='futron22': keys = ObsTransformer.layer_keys_futron22()
+    elif layer_kind=='futron24': keys = ObsTransformer.layer_keys_futron24()
     else: print('_inspect_layered_obs: unknown layer_kind')
     rng=range(0, len(keys))
     if layer!=-1:
