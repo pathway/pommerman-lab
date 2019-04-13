@@ -64,8 +64,6 @@ RUN mkdir /py && cd /py &&\
 
 # end @TODO
 
-EXPOSE 10080
-
 ENV NAME pombase
 
 WORKDIR /py

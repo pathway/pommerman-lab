@@ -5,13 +5,12 @@ class Immortatron():
         # determine what next folder is -- random is fine
         #
 
-        self.folders_past = ['deaths-14-start-vs-simple/',]  # base?
-        self.folder = 'deaths-15-start-vs-simple/'  # base?
+        self.folders_past = ['deaths-22/',]  # base?
+        self.folder = 'deaths-22/'  # base?
 
         #self.folders_past = ['deaths-14-start-vs-simple/',]  # base?
 
-        self.mode = None #'R' #'R' #'R' # 'R' #'R'  # 'R' # W:write,R:Read,None:none
-        self.mode = None #'R' #'R' #'R' # 'R' #'R'  # 'R' # W:write,R:Read,None:none
+        self.mode = None #'R' #'R' #'R' #'R' #'R' #'R' #'R' # 'R' #'R'  # 'R' # W:write,R:Read,None:none
 
         self.init_death_prob = 1.0
 

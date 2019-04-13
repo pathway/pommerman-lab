@@ -1,0 +1,11 @@
+# must run in /SRC/pathway/pommerman-fresh1
+
+# ffa
+DOCKER_AGENT_CUDA_VISIBLE_DEVICES="" CUDA_VISIBLE_DEVICES="" PLAYGROUND_USE_GAME_SERVERS=1 PLAYGROUND_GAME_INSTANCE_1=http://localhost python -m pommerman.cli.run_battle --agents=player::arrows,docker::pommerman/sbl-agent-30,test::agents.SimpleAgent,test::agents.SimpleAgent --config=PommeFFACompetitionFast-v0 --render
+
+# team
+DOCKER_AGENT_CUDA_VISIBLE_DEVICES="" CUDA_VISIBLE_DEVICES="" PLAYGROUND_USE_GAME_SERVERS=1 PLAYGROUND_GAME_INSTANCE_1=http://localhost python -m pommerman.cli.run_battle --agents=test::agents.SimpleAgent,docker::pommerman/sbl-agent-30,test::agents.SimpleAgent,docker::pommerman/sbl-agent-30 --config=PommeTeamCompetition-v0 --render
+
+# run in /SRC/pathway
+./pom_img.sh
+

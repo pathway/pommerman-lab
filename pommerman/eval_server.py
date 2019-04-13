@@ -22,6 +22,8 @@ def eval_worker_routine(worker_url, context=None):
     c=0
     while True:
         score = zmq_lib.zmq_recv_json(socket, )
+        if 'cmd' in score:
+            print(score['cmd'])
         print(score)
 
         total_res = scoreboard.add(total_res, score)
@@ -71,6 +73,7 @@ def eval_server( port=9999):
         context.term()
 
 
+# simpler than zmq
 
 from multiprocessing.connection import Listener
 
@@ -90,7 +93,14 @@ while True:
         if msg == 'close':
             conn.close()
             break
-        total_res = scoreboard.add(total_res, msg)
+        elif msg=='reset':
+            total_res = scoreboard.init()
+        elif msg == 'fetch':
+            conn.send( total_res )
+            conn.close()
+            break
+        else:
+            total_res = scoreboard.add(total_res, msg)
         scoreboard.print(total_res)
 
         # do something with msg

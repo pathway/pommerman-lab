@@ -37,8 +37,8 @@ def make_agent_from_string(agent_string, agent_id, docker_env_dict=None):
         agent_instance = agents.PommitronAgent()
     elif agent_type == "docker":
 
-        #port = agent_id + 1000
-        port = int(agent_control)
+        port = agent_id + 1000
+        #port = int(agent_control)
         #port = 10080 #+ agent_id # This is the port currently exposed in Dockerfile
         if not USE_GAME_SERVERS:
             server = 'http://localhost'

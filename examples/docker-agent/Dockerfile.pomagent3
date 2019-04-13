@@ -12,6 +12,7 @@ ADD . /agent
 #end @TODO
 
 EXPOSE 1001:12000
+#EXPOSE 10080:12000
 
 ENV NAME pom
 

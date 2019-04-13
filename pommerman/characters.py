@@ -13,6 +13,7 @@ class Bomber(object):
     delta_ammo = 1
     agent_image = 'Agent0'
     start_position = None
+    was_alive=None
 
     def __init__(self, agent_id=None, game_type=None):
         self._game_type = game_type

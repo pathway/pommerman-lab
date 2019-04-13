@@ -128,7 +128,9 @@ class DockerAgent(BaseAgent):
                     "action_space":
                     json.dumps(action_space, cls=utility.PommermanJSONEncoder)
                 })
-            action = req.json()['action']
+            req_js = req.json()
+            print('req_js',req_js)
+            action = req_js['action']
         except requests.exceptions.Timeout as e:
             print('Timeout!')
             # TODO: Fix this. It's ugly.

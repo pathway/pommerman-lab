@@ -27,6 +27,8 @@ from random import randint, random
 
 
 
+
+
 tf_device='/cpu:0'
 
 try:
@@ -91,6 +93,10 @@ class deep_net_keras:
         try:
             self.model = keras.models.load_model(self.filepath)
             self.compile()
+
+            global futron_graph
+            futron_graph = tf.get_default_graph()
+
             print('Load keras model: OK '+self.filepath)
 
             return self.model
@@ -403,7 +409,9 @@ class Futron:
             obs_transformer._inspect_layered_obs( obs, dim=4,offset=20, layer=[8,9,10,11],small=False )
 
         #with tf.device(tf_device):
-        out = self.model.model.predict([obs,])
+
+        with futron_graph.as_default():
+            out = self.model.model.predict([obs,])
 
         if predict_debug:
             stats_help._print_object_info('futron predict out',out)
@@ -1565,7 +1573,6 @@ import threading
 import zmq
 import sys
 
-
 def futron_worker_routine(worker_url, futron_model_path, context=None):
 
     example_obs = obs_transformer.ObsTransformer.load_obs()
@@ -1586,7 +1593,12 @@ def futron_worker_routine(worker_url, futron_model_path, context=None):
         #print('RCV WAIT server pid',pid)
         observation = zmq_recv_array(socket, )
         #print('RCVd server pid',pid)
+        t_start = time.time()
+
         prediction = futron.predict(observation)
+
+        t_end = time.time()
+        print('Futron pred time', (t_end - t_start)*1000.0 )
 
         #stats_help._print_object_info('prediction',prediction)
         #obs_transformer._inspect_layered_obs(prediction,dim=4,layer_kind='futron',small=False)

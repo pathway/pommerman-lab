@@ -57,7 +57,7 @@ class Pomme(v0.Pomme):
                 num_agent = board[r][c] - constants.Item.Agent0.value
                 agent = self._agents[num_agent]
                 agent.die()
-                aa_teammate_index, aa_enemy_indexes = self.model.get_ally_enemies_0based( agent )
+                self_index, aa_teammate_index, aa_enemy_indexes = self.model.get_ally_enemies_0based( agent )
 
                 # give credits to allies and enemies
                 for aa in self._agents:
@@ -94,7 +94,7 @@ class Pomme(v0.Pomme):
 
     def get_json_info(self):
         ret = super().get_json_info()
-        ret['collapses'] = json.dumps(self.collapses, cls=json_encoder)
+        ret['collapses'] = json.dumps(self.collapses) #, cls=json_encoder)
         return ret
 
     def set_json_info(self):

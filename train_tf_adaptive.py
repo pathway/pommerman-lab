@@ -299,7 +299,7 @@ def main():
         # nondeterministic, exploration run
 
         c1 = timeit.default_timer()
-        eval_games=100
+        eval_games=5
         res = agent_runner.run(mode=args.mode, num_timesteps=num_timesteps_k*1000,deterministic = True, eval_games=eval_games)
         c2 = timeit.default_timer()
         delta_mins = (c2-c1)/60.0

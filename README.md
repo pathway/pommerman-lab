@@ -22,6 +22,31 @@ redis-cli "cmd"
 ./PLAY_DOCKER.sh
 ./EDIT_DOCKER.sh
 
+
+### more cmd line snippets...
+
+python futron_serve_multi.py
+python -m pommerman.eval_server
+
+./REMOTE_AGENT_multi-start.sh  # names agent
+
+./REMOTE_AGENT_multi-kick.sh
+./REMOTE_AGENT_multi-pommitron.sh
+
+./trainer_burn_team.sh EVAL_REND
+./trainer_burn_team.sh TRAIN
+./trainer_burn_collapse.sh EVAL_REND
+python multi_run.py "./trainer_exam.sh EVAL ppo20-burn-005-selfteam-010 "
+python multi_eval_loop.py
+python multi_eval.py trainer_burn.sh
+CUDA_VISIBLE_DEVICES="" ./trainer_burn.sh TRAIN
+
+./killall_train.sh
+
+
+
+
+
 ```
 
 # Playground

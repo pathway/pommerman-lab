@@ -7,7 +7,10 @@ agent=ppo20-starter-nufut-101
 agent=ppo20-starter-nufut-102
 agent=ppo20-starter-nufut-105
 agent=ppo20-burn-000
-agent=ppo20-burn-001
+agent=ppo20-burn-001 # best perf
+#agent=ppo20-burn-002
+agent=ppo20-burn-003-self
+#agent=ppo20-burn-005-selfteam-012-001-02-a--cont-01
 #lr=0.0003
 lr=0.0001
 lr=0.0001
@@ -18,7 +21,7 @@ regime=burn2
 #regime=bom
 #regime=murd
 #regime=c1
-steps_k=240
+steps_k=30
 
 
 if [[ "$1" == "STATS" ]]; then
@@ -31,7 +34,7 @@ if [[ "$1" == "STATS" ]]; then
 	done
 fi
 if [[ "$1" == "TRAIN" ]]; then
-    mode=TRAIN_REM:35; CUD="0"
+    mode=TRAIN_REM:35; CUD="" ##
 fi
 if [[ "$1" == "TRAIN_SM" ]]; then
     mode=TRAIN_REM:10; CUD="0"

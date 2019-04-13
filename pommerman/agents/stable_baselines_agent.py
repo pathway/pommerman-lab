@@ -704,7 +704,7 @@ class StableBaselinesBridgedAgent_Pomm(object):
 
 
 from pommerman.memtron import *
-
+import time
 
 import copy
 
@@ -860,7 +860,7 @@ class StableBaselinesRunner(tensorforce.execution.base_runner.BaseRunner):
                 # ingest this transition
 
                 #team_mode = 'TEAM'
-                team_mode = 'INDIV'
+                team_mode = 'TEAM'
 
                 if dones[0]:
 

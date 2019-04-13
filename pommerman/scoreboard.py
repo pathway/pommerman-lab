@@ -15,9 +15,29 @@ class scoreboard():
     def add(tot, res):
         for idx, row in enumerate(res):
             for k in row.keys():
-                if k!='config':
+                if k=='config':
+                    tot[idx][k] = res[idx][k]
+                else:
                     tot[idx][k] += res[idx][k]
         return tot
+
+    @staticmethod
+    def metrics(total_res):
+        games=total_res[0]['win']+ total_res[0]['lose']+total_res[0]['tie']
+        SCORE_WIN = 1.0
+        SCORE_LOSE = -1.0
+        SCORE_TIE = 0.0
+        ratios=[]
+        for idx, r in enumerate(total_res):
+            score = r['win'] * SCORE_WIN + r['tie'] * SCORE_TIE + r['lose'] * SCORE_LOSE
+            if games:
+                ratio = score / games
+                #if idx == 0: learn_agent_score = ratio
+            else:
+                ratio = 0.0
+            ratios.append(ratio)
+        return ratios,games
+
 
     @staticmethod
     def print(total_res):

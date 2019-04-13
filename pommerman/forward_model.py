@@ -10,6 +10,9 @@ import copy
 
 from .agents.agentlibs import *
 
+from pprint import pprint as pp
+
+
 DEBUG_INVALID=False
 
 def parse_reward_string(str):
@@ -648,7 +651,11 @@ class ForwardModel(object):
         for agent in alive_agents:
             if curr_board[agent.position] == constants.Item.Flames.value:
                 # mark death
+
                 self._track_agent_actions_extra[agent.agent_id]['die'] += 1
+                #print(' x x x  x x x  x x x  x x x  x x x  x x x  x x x  ----- mark death',agent.agent_id)
+                #pp( self._track_agent_actions_extra )
+                #print(' --------- ')
 
                 killed_agent = agent
 
@@ -683,6 +690,7 @@ class ForwardModel(object):
                         self._track_agent_actions_extra[killer_agent_id]['kill'] += 1
 
                         # determine enemies/allies of killer
+                        # agent died.  Find out agent's teammates and enemies.
                         self_id, killed_teammate_index, killed_enemy_indexes = self.get_ally_enemies_0based(agent)
 
                         if killer_agent_id == killed_teammate_index:
@@ -962,16 +970,19 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         rs['murder'] = get_rs()
         rs['murder']['R_FACTORS_EXTRA']['kill_enemy'] = 0.25
         rs['murder']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.25
-        rs['murder']['R_FACTORS_EXTRA']['kill_ally'] = -0.25
-        rs['murder']['R_FACTORS_EXTRA']['deaths_ally'] = -0.25
+        rs['murder']['R_FACTORS_EXTRA']['kill_ally'] = -0.125
+        rs['murder']['R_FACTORS_EXTRA']['deaths_ally'] = -0.125
+        rs['murder']['R_FACTORS_EXTRA']['die'] = -0.125
 
         rs['theydie-team'] = get_rs()
         rs['theydie-team']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.5
-        rs['theydie-team']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
+        rs['theydie-team']['R_FACTORS_EXTRA']['deaths_ally'] = -0.25
+        rs['theydie-team']['R_FACTORS_EXTRA']['die'] = -0.25
 
         rs['theydie-ffa'] = get_rs()
         rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_enemy'] = 0.33
-        rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_ally'] = -0.5
+        rs['theydie-ffa']['R_FACTORS_EXTRA']['deaths_ally'] = -0.16
+        rs['theydie-ffa']['R_FACTORS_EXTRA']['die'] = -0.16
 
         rs['getkick'] = get_rs()
         rs['getkick']['R_FACTORS_EXTRA']['get_kick'] = 1.0
@@ -997,7 +1008,9 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
 
 
 
-        def get_subrewards( reward_system, agent_id ):
+        def get_subrewards( sr_label, reward_system, agent_id ):
+            #print(" SUBREWARD:",sr_label)
+
             r = reward_system
             ag = agent_id
 
@@ -1009,9 +1022,14 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             invalid_bomb=self._track_agent_actions_invalid_bomb[ag]
             extra=self._track_agent_actions_extra[ag]
 
+            #if True: print(r['R_FACTORS_EXTRA'])
+
             r_extra = 0.0
             for k in r['R_FACTORS_EXTRA'].keys():
-                r_extra += r['R_FACTORS_EXTRA'][k] * extra[k]
+                r_extra_delta = r['R_FACTORS_EXTRA'][k] * extra[k]
+                #print ( ' Extra subterm ',k,'multiplier',extra[k],'reward system value',r['R_FACTORS_EXTRA'][k],'delta',r_extra_delta )
+                r_extra += r_extra_delta
+            #print ( ' Final Extra Term',r_extra )
 
             r_invalid=0
             for ind in range(0,len(invalid)):
@@ -1027,9 +1045,15 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             r_shaped = 0.0
             if agents[ag]._character.is_alive:
                 r_shaped += r['R_FACTOR_TICK_SURVIVAL']
+
+            if agents[ag]._character.is_alive or agents[ag]._character.was_alive:
+                #print('Character is/was alive')
                 r_shaped += r_extra + r_invalid + r_attempt + r_invalid_move + r_invalid_bomb
+                #print(' r_shaped',r_shaped )
+            #else: print('Character NOT is/was alive')
 
             r_total = r_shaped  +  r['R_FACTOR_GAMESCORE'] * gamescore_reward[ag]
+            #print(' r_total', r_total)
 
             return r_total
 
@@ -1067,11 +1091,24 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
         ag_subrewards=defaultdict(float)
 
         for ag in range(0, len(agents)):
+            #print(' ---------------------- AGENT REWARD ',ag)
+
+            if agents[ag]._character.is_alive:
+                agents[ag]._character.was_alive=True
+
             for sr_label, sr_ratio in sub_rewards_factors:
-                subr = get_subrewards( rs[sr_label], ag)
+                subr = get_subrewards( sr_label,rs[sr_label], ag)
                 ag_subrewards[sr_label] = subr # cache just cause
 
-                r_total[ag] += subr * sr_ratio
+                #print('ag_subrewards',sr_label,ag_subrewards[sr_label])
+                delta = subr * sr_ratio
+
+                #print('subr',subr,'sr_ratio',sr_ratio,'delta',delta)
+
+                r_total[ag] += delta
+
+            if not agents[ag]._character.is_alive and agents[ag]._character.was_alive:
+                agents[ag]._character.was_alive=False
 
 
         #print(r_total)
@@ -1082,6 +1119,8 @@ killermap [[255 255 255 255 255 255 255 255 255 255 255]
             print('Extra:',self._track_agent_actions_extra[0])
             print('r_total:', r_total)
             print('--')
+            import time
+            #time.sleep(1)
 
         self._reset_tracking()
 

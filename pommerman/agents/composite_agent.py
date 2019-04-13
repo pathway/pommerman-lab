@@ -6,8 +6,29 @@ from . import simple_agent
 
 import random
 
+
+import logging
+
+DEBUG_LOG=False
+if DEBUG_LOG:
+    LOGGER = logging.getLogger('docker')
+    LOGGER.setLevel(logging.INFO)
+    handler = logging.FileHandler('/var/log/docker_agent.log')
+    handler.setLevel(logging.INFO)
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    handler.setFormatter(formatter)
+    LOGGER.addHandler(handler)
+
+def logg(s1,s2=None):
+    if DEBUG_LOG:
+        LOGGER.info(s1+' : '+str(s2))
+        LOGGER.handlers[0].flush()
+
+
+
 class CompositeAgent(base_agent.BaseAgent):
-    """"""
+    """
+    """
     agents = {}
 
     def __init__(self, character=characters.Bomber):
@@ -34,7 +55,8 @@ class CompositeAgent(base_agent.BaseAgent):
 
 
 class PommitronAgent(base_agent.BaseAgent):
-    """"""
+    """
+    """
     memtron_futron_old=None
     memtron_nofutron=None
     centron=None
@@ -42,8 +64,12 @@ class PommitronAgent(base_agent.BaseAgent):
     pos_hist=None
     pos_same_count=0
 
-    def __init__(self, character=characters.Bomber,futron_is_remote=True):
+    def __init__(self, character=characters.Bomber,remote_agents=False,futron_is_remote=False):
+        logg('PommitronAgent.__init__'+str(remote_agents)+" "+str(futron_is_remote))
+
         self._character = character
+        self.remote_agents = remote_agents
+        self.futron_is_remote = futron_is_remote
 
         env = gym.Env()
         env.action_space = gym.spaces.discrete.Discrete(6)
@@ -55,20 +81,31 @@ class PommitronAgent(base_agent.BaseAgent):
         env.num_envs = 1
         dummyenv = DummyVecEnv([lambda: env])
 
-        factory = pommerman.agents.stable_baselines_agent.StableBaselinesAgentFactory(algorithm='ppo20')
+        if self.remote_agents:
+            self._agent_start = AgentRemote(port_list_string="7300") # should use consts+dynamic list
+            self._agent_kick = AgentRemote(port_list_string="7500")
+        else:
+            factory_start = pommerman.agents.stable_baselines_agent.StableBaselinesAgentFactory(algorithm='ppo20')
+            self._agent_start = factory_start.initialize(dummyenv,0.001)
+            agent_folder='agent-ppo20-burn-005-selfteam-012-001-02-a'
+            #agent_folder='agent-ppo20-starter-nufut-102'
+            self._agent_start.pom_load_model(agent_folder)
 
-        self._agent_start = factory.initialize(dummyenv,0.001)
-        agent_folder='agent-ppo20-starter-nufut-102'
-        self._agent_start.pom_load_model(agent_folder)
+            #self._agent_main = factory.initialize(dummyenv,0.001)
+            #agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1055a-good2-avg75-test01'
+            #agent_folder='agent-ppo20-teamkick3-bak3-imort03'
+            #self._agent_main.pom_load_model(agent_folder)
 
-        #self._agent_main = factory.initialize(dummyenv,0.001)
-        #agent_folder='agent-ppo20-2018-11-10-Rwoodburn-1055a-good2-avg75-test01'
-        #agent_folder='agent-ppo20-teamkick3-bak3-imort03'
-        #self._agent_main.pom_load_model(agent_folder)
+            if False:
+                factory_kick = pommerman.agents.stable_baselines_agent.StableBaselinesAgentFactory(algorithm='ppo20')
+                self._agent_kick = factory_kick.initialize(dummyenv,0.001)
+                agent_folder='agent-ppo20-teamkick3-bak3-imort03'
+                self._agent_kick.pom_load_model(agent_folder)
 
-        self._agent_kick = factory.initialize(dummyenv,0.001)
-        agent_folder='agent-ppo20-teamkick3-bak3-imort03'
-        self._agent_kick.pom_load_model(agent_folder)
+        obs_example = obs_transformer.ObsTransformer.obs_example()
+        self.memtron_futron_old = pommerman.memtron.Memtron(obs_example.shape,enable_futron=True,futron_is_remote=self.futron_is_remote )
+        self.centron = pommerman.memtron.Centron()
+        self.ot = pommerman.obs_transformer.ObsTransformer()
 
         # self._agent_collapse = factory.initialize(dummyenv,0.001)
         # agent_folder='agent-collapse-01'
@@ -76,8 +113,10 @@ class PommitronAgent(base_agent.BaseAgent):
 
         # need to init, really just for obs space and action space
 
-    def act(self, obs, action_space):
+    def act(self, obs, action_space=None):
+        logg('PommitronAgent.act ',type(obs))
 
+        logg('PommitronAgent.act '+str(obs))
         # 'game_type': 2, 'game_env': 'pommerman.envs.v0:Pomme',
         # 'position': [1,9], 'blast_strength': 4, 'can_kick': False, 'teammate': 13, 'ammo': 1,
         # 'enemies': [ 10, 12, 9], 'step_count': 0}
@@ -86,52 +125,83 @@ class PommitronAgent(base_agent.BaseAgent):
 
         #print('type(obs)',type(obs))
         if type(obs)==dict:
+            logg('PommitronAgent.act is dict')
+
             if obs['step_count']==0:
                 self.pos_hist=obs['position']
             else:
                 if obs['position']==self.pos_hist: self.pos_same_count+=1
                 else: self.pos_same_count=0
 
-            ot = pommerman.obs_transformer.ObsTransformer()
-            obs = ot.obs_preproc_strategy(obs,strat='board_3d')
+            obs = self.ot.obs_preproc_strategy(obs,strat='board_3d')
             #print('type(obs)',type(obs))
+
+            logg('PommitronAgent.act '+ str(type(obs)) )
 
         layer_obs=copy.deepcopy(obs)
 
         if obs.shape[2]==20: # no memtron
-            if not self.memtron_futron_old:
-                self.memtron_futron_old = pommerman.memtron.Memtron(obs.shape,enable_futron=True )
-                #self.memtron_futron_new = pommerman.memtron.Memtron(obs.shape,enable_futron=True,futron_model_path='futron_model_10_2p4f.keras' )
+            logg('PommitronAgent.ready to memerate' + str(type(obs)))
+
+            #self.memtron_futron_new = pommerman.memtron.Memtron(obs.shape,enable_futron=True,futron_model_path='futron_model_10_2p4f.keras' )
             obs_futron_old = self.memtron_futron_old._memerate(obs)
             #obs_futron_new = self.memtron_futron_new._memerate(obs)
 
-            if not self.centron:
-                self.centron = pommerman.memtron.Centron()
+            logg('PommitronAgent.ready to centron' + str(type(obs)))
             obs_futron_old = self.centron.center(obs_futron_old)
             #obs_futron_new = self.centron.center(obs_futron_new)
+
+            logg('act',str(type(obs_futron_old)))
 
         DETERMINISTIC_UNSTUCK=False
         deterministic=True
         if DETERMINISTIC_UNSTUCK:
-            if self.pos_same_count > 20: deterministic=False # doesnt really help
+            if self.pos_same_count > 50: deterministic=False # doesnt really help
+
+        if False and org_obs['step_count']>300:
+            fake_step_count = org_obs['step_count'] - (org_obs['step_count']//300)*300
+
+            board=obs_futron_old[:,:,20]
+            obs_futron_old[:,:,20+17]=np.full_like(board,dtype=np.float32, fill_value= float(fake_step_count )/800.0 )
+            obs_futron_old[:,:,20+18]=np.full_like(board,dtype=np.float32, fill_value=(float(fake_step_count )//25)/32.0 )
+            obs_futron_old[:,:,20+19]=np.full_like(board,dtype=np.float32, fill_value=(float(fake_step_count) % 25)/24.0 ) # 0 to 10
+
+            fake_step_count += 1
+            obs_futron_old[:,:,17]=np.full_like(board,dtype=np.float32, fill_value= float(fake_step_count )/800.0 )
+            obs_futron_old[:,:,18]=np.full_like(board,dtype=np.float32, fill_value=(float(fake_step_count )//25)/32.0 )
+            obs_futron_old[:,:,19]=np.full_like(board,dtype=np.float32, fill_value=(float(fake_step_count) % 25)/24.0 ) # 0 to 10
+
 
         if org_obs['step_count']>500 and "v1" in org_obs['game_env'].lower(): #collaps
             agent_label='collapse'
-        elif org_obs['step_count'] < 50: agent_label='start'
+        elif org_obs['step_count'] < 40: agent_label='start'
         elif org_obs['can_kick']: agent_label='kick'
         else: agent_label='start'
+
+        agent_label = 'start'
 
         #if np.sum(obs[:,:,2])==0 and np.sum(obs[:,:,4])>0:
         #    agent_label = 'start'
 
-        print('enemy',np.sum(obs[:,:,2]),'wood',np.sum(obs[:,:,4]),org_obs['step_count'],agent_label)
+        #print('enemy',np.sum(obs[:,:,2]),'wood',np.sum(obs[:,:,4]),org_obs['step_count'],agent_label)
 
-        if agent_label == 'start': action, _states = self._agent_start.inner_agent.predict(obs_futron_old, deterministic=deterministic)
+        logg('agent_label '+agent_label)
+        logg('self.remote_agents '+ str(self.remote_agents))
+
+        if agent_label == 'start':
+            if self.remote_agents:
+                action = self._agent_start.act(obs_futron_old) # send dicts?
+            else:
+                action, _states = self._agent_start.inner_agent.predict(obs_futron_old, deterministic=deterministic)
         #if agent_label == 'collapse': action, _states = self._agent_collapse.inner_agent.predict(obs_futron_old, deterministic=deterministic)
         #if agent_label == 'main': action, _states = self._agent_main.inner_agent.predict(obs_futron_old, deterministic=deterministic)
         if agent_label == 'kick':
             obs_futron_old[:,:,12]=1
-            action, _states = self._agent_kick.inner_agent.predict(obs_futron_old, deterministic=deterministic)
+            obs_futron_old[:,:,12+20]=1
+            if self.remote_agents:
+                action = self._agent_kick.act(obs_futron_old)
+            else:
+                action, _states = self._agent_kick.inner_agent.predict(obs_futron_old, deterministic=deterministic)
 
         return int(action) #self._agent.act(observation, deterministic=True, action_space=action_space)
 
@@ -353,7 +423,7 @@ import pommerman.obs_transformer
 class AgentRemote(base_agent.BaseAgent):
     memtron=None
     centron=None
-
+    c=0
     def __init__(self,character=characters.Bomber, port_list_string="7111"):
         self._character = character
 
@@ -368,7 +438,8 @@ class AgentRemote(base_agent.BaseAgent):
 
         port=random.choice(self.ports)
         connstr="tcp://localhost:"+str(port)
-        #print(connstr)
+        if self.c<1:
+            print('Remote: connecting to...',connstr)
         socket.connect(connstr)
 
         #print(obs)
@@ -394,5 +465,5 @@ class AgentRemote(base_agent.BaseAgent):
         #  Get the reply.
         action = zmq_recv_array(socket)
         #print("Received reply ") #%s [ %s ]" % (request, message))
-
+        self.c+=1
         return action

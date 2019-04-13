@@ -107,13 +107,14 @@ def build_cmd( env_label, agent_label='test-agent-01',
     elif opp_set == 'rem1':
         opp = []
         opp += ["test::agents.StimpyAgent"]
-        opp += ["remote::7300"]
+        portstr=get_port_str(multipom.PORT_AGENT_START,multipom.PROCS_AGENT); opp += ["remote::{}++agent-kick".format(portstr)]
         opp += ["test::agents.SimpleAgent"]
     elif opp_set == 'rem2':
         opp = []
         opp += ["test::agents.StimpyAgent"]
-        opp += ["remote::7500"] #7444|7445|7446|7447|7448|7449"]
-        opp += ["remote::7400"] #7444|7445|7446|7447|7448|7449"]
+        portstr=get_port_str(multipom.PORT_AGENT_START,multipom.PROCS_AGENT); opp += ["remote::{}++agent-kick".format(portstr)]
+        portstr=get_port_str(multipom.PORT_AGENT_KICK,multipom.PROCS_AGENT); opp += ["remote::{}++agent-kick".format(portstr)]
+
     elif opp_set == 'rem3':
         opp = []
 
@@ -121,7 +122,7 @@ def build_cmd( env_label, agent_label='test-agent-01',
         opp += ["remote::{}++agent-kick".format(portstr)]
 
         portstr=get_port_str(multipom.PORT_AGENT_KICK,multipom.PROCS_AGENT)
-        opp += ["remote::{}++agent-kick".format(portstr)]
+        opp += ["remote::{}++agent-sbl".format(portstr)]
 
         portstr=get_port_str(multipom.PORT_AGENT_KICK,multipom.PROCS_AGENT)
         opp += ["remote::{}++agent-kick".format(portstr)]
@@ -133,7 +134,7 @@ def build_cmd( env_label, agent_label='test-agent-01',
         opp += ["remote::{}++agent-kick".format(portstr)]
 
         portstr = get_port_str(multipom.PORT_AGENT_START, multipom.PROCS_AGENT)
-        opp += ["remote::{}++agent-kick".format(portstr)]
+        opp += ["remote::{}++agent-sbl".format(portstr)]
 
         portstr = get_port_str(multipom.PORT_AGENT_START, multipom.PROCS_AGENT)
         opp += ["remote::{}++agent-kick".format(portstr)]
@@ -146,6 +147,29 @@ def build_cmd( env_label, agent_label='test-agent-01',
         portstr=get_port_str(multipom.PORT_AGENT_START,multipom.PROCS_AGENT)
         opp += ["remote::{}++agent-start".format(portstr)]
         '''
+
+    elif opp_set == 'rem5':
+        opp = []
+
+        #opp += ["player::arrows"]
+        portstr = get_port_str(multipom.PORT_AGENT_START, multipom.PROCS_AGENT)
+
+        # randomly order
+        if random.randint(0,1):
+            opp += ["test::agents.StimpyAgent"]
+
+            opp1 = ["remote::{}++agent-sbl".format(portstr)]
+            opp += opp1
+        else:
+            opp1 = ["remote::{}++agent-morpheus".format(portstr)]
+            opp += opp1
+
+            opp += ["test::agents.StimpyAgent"]
+
+        portstr = get_port_str(multipom.PORT_AGENT_START, multipom.PROCS_AGENT)
+        opp += ["remote::{}++agent-kick".format(portstr)]
+
+
 
     opp_str=",".join(opp)
 
@@ -177,7 +201,16 @@ def build_cmd( env_label, agent_label='test-agent-01',
     if rew_stage==-2:       reward1_str = "0.02*woodburn+0.03*pueater+0.10*survival-time"
 
     #if rew_stage==-1:       reward1_str = "1.0*getkick+1.0*woodburn+1.0*pueater+1.0*survival-time" # burn
-    if rew_stage==-11:       reward1_str = "1.0*getkick+1.0*woodburn+0.3*pueater+0.5*std+0.5*theydie-team+0.5*kickcool+1.0*murder" # burn
+    if rew_stage==-15:       reward1_str = "1.0*getkick+0.4*woodburn+0.4*pueater+2*std+7*theydie-team+1.0*kickcool+3.0*murder+0.5*bombman" # collapse
+
+    if rew_stage==-14:       reward1_str = "1.0*getkick+0.4*woodburn+0.4*pueater+2*std+7*theydie-team+5.0*kickcool+3.0*murder+5.0*bombman" # burn team KICK
+
+    if rew_stage==-131:      reward1_str = "1.0*getkick+0.1*woodburn+0.2*pueater+7*std+7*theydie-team+0.1*kickcool+7.0*murder+0.0*bombman+0.5*anti-jostler" # burn
+    if rew_stage==-130:      reward1_str = "1.0*getkick+0.4*woodburn+0.4*pueater+6*std+3*theydie-team+1.0*kickcool+5.0*murder+0.0*bombman+0.5*anti-jostler" # burn
+
+    if rew_stage==-13:       reward1_str = "1.0*getkick+0.4*woodburn+0.4*pueater+2*std+7*theydie-team+1.0*kickcool+3.0*murder+1.0*bombman" # burn
+    if rew_stage==-12:       reward1_str = "1.0*getkick+0.4*woodburn+0.4*pueater+3*std+6*theydie-team+1.0*kickcool+3.0*murder+0.5*bombman" # burn
+    if rew_stage==-11:       reward1_str = "1.0*getkick+0.6*woodburn+0.3*pueater+6*std+2*theydie-team+0.5*kickcool+1.0*murder" # burn
 
     if rew_stage==-1:       reward1_str = "1.0*getkick+1.0*woodburn+0.3*pueater+0.5*std+0.5*theydie-team" # burn
 
@@ -259,7 +292,7 @@ class murder_regime:
                 envstage = 0
                 wts_specials=[0.0, 1.0]
                 #wts_opp= [1.0,0.0,0.0,0.0]
-                wts_opp= [0.0,0.0,0.0,1.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [0.0,0.0,0.0,1.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=100 # pure std
 
             if regime == 'std':
@@ -268,8 +301,28 @@ class murder_regime:
                 wts_blaststrength=[0.0,1.0]
                 envstage = 0
                 wts_specials=[0.0, 1.0]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=100 # pure std
+
+            if regime == 'std-peace':
+                wts_autokick=[0.0,1.0]
+                wts_wood=[1.0,0.0]
+                wts_blaststrength=[0.0,1.0]
+                envstage = 0
+                wts_specials=[0.0, 1.0]
+                wts_opp= [0.0,1.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0] #pacifist
+                rew_stage=100 # pure std
+
+            if regime == 'std-team-exam':
+                wts_autokick=[0.0,1.0]
+                wts_wood=[1.0,0.0]
+                wts_blaststrength=[0.0,1.0]
+                envstage = 101
+                wts_specials=[0.0, 1.0]
+                wts_opp= [0.0,0.0,0.0,0.0,  1.0, 0.0, 0.0, 0.0, 0.0,0.0] #pacifist
+                rew_stage=100 # pure std
+
+
 
             if regime == 'std-autokick':
                 wts_autokick=[1.0,0.0]
@@ -277,7 +330,7 @@ class murder_regime:
                 wts_blaststrength=[0.0,1.0]
                 envstage = 0
                 wts_specials=[0.0, 1.0]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=100 # pure std
 
             if regime == 'near-std':
@@ -286,7 +339,7 @@ class murder_regime:
                 wts_blaststrength=[0.0,1.0]
                 envstage = 0
                 wts_specials=[0.0, 1.0]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0,0.0,  0.0,0.0]
                 rew_stage=97 # pure std
 
 
@@ -296,7 +349,7 @@ class murder_regime:
                 wts_blaststrength = [0.2, 0.8]
                 envstage = 0
                 wts_specials = [0.0, 1.0]
-                wts_opp = [0.0, 0.0, 0.0, 0.0,  1.0, 0.0, 0.0, 0.0]
+                wts_opp = [0.0, 0.0, 0.0, 0.0,  1.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage = -1 # woodburn
 
             if regime == 'burn2':
@@ -305,8 +358,42 @@ class murder_regime:
                 wts_blaststrength = [0.0, 1.0]
                 envstage = 0
                 wts_specials = [0.0, 1.0]
-                wts_opp = [0.0, 0.0, 0.0, 0.0,  1.0, 0.0, 0.0, 0.0]
+                wts_opp = [0.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 1.0,0.0]
                 rew_stage = -11 # woodburn
+
+            if regime == 'burn2-team':
+                wts_autokick = [0.0, 1.0]
+                wts_wood = [1.0, 0.0]
+                wts_blaststrength = [0.0, 1.0]
+                envstage = 101
+                wts_specials = [0.0, 1.0]
+                #wts_opp = [0.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 1.0, 0.0,0.0]
+                #wts_opp = [0.0, 1.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
+                #wts_opp = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
+                wts_opp = [0.2, 0.3, 0.0, 0.0,  0.0, 0.0, 0.0, 0.25, 0.25,0.0]
+                rew_stage = -131
+
+            if regime == 'burn2-team-kick':
+                wts_autokick = [0.0, 1.0]
+                wts_wood = [1.0, 0.0]
+                wts_blaststrength = [0.0, 1.0]
+                envstage = 101
+                wts_specials = [0.0, 1.0]
+                #wts_opp = [0.0, 0.0, 0.0, 0.0,  1.0, 0.0, 0.0, 0.0, 0.0,0.0]
+                wts_opp = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
+                rew_stage = -14 # team kick
+
+            if regime == 'burn2-team-collapse':
+                wts_autokick = [0.0, 1.0]
+                wts_wood = [1.0, 0.0]
+                wts_blaststrength = [0.0, 1.0]
+                envstage = 277
+                wts_specials = [0.0, 1.0]
+                wts_opp = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0] # for speed
+                #wts_opp = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
+                rew_stage = -15 # collapse
+
+
 
             elif regime == 'c0':
                 wts_autokick = [0.0, 1.0]
@@ -314,7 +401,7 @@ class murder_regime:
                 wts_blaststrength = [0.0, 1.0]
                 envstage = 0
                 wts_specials = [0.0, 1.0]
-                wts_opp = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp = [1.0, 0.0, 0.0, 0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage = 0 # mostly woodburn
 
             elif regime == 'c1':
@@ -323,7 +410,7 @@ class murder_regime:
                 wts_blaststrength=[0.2,0.8]
                 envstage = 0
                 wts_specials=[0.15, 0.85]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=3 # woodburn + std
 
             elif regime == 'bom':
@@ -332,7 +419,7 @@ class murder_regime:
                 wts_blaststrength=[0.2,0.8]
                 envstage = 0
                 wts_specials=[0.15, 0.85]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=-99 # woodburn + std
 
             elif regime == 'murd':
@@ -341,7 +428,7 @@ class murder_regime:
                 wts_blaststrength=[0.0,1.0]
                 envstage = 0
                 wts_specials=[0.15, 0.85]
-                wts_opp= [0.6,0.4,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [0.6,0.4,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=-88 # woodburn + murder
 
             elif regime == 'team':
@@ -350,7 +437,7 @@ class murder_regime:
                 wts_blaststrength=[0.0,1.0]
                 envstage = 100  # full team
                 wts_specials=[0.15, 0.85]
-                wts_opp= [0.0,0.0,1.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [0.0,0.0,1.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=-88
 
             elif regime == 'team-kick':
@@ -360,7 +447,7 @@ class murder_regime:
                 envstage = 100  # full team
                 wts_specials=[0.1, 0.9]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
-                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0, 0.0] # just for checking FPS
+                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0, 0.0, 0.0,0.0] # just for checking FPS
                 rew_stage=94
 
             elif regime == 'team-nokick':
@@ -370,7 +457,7 @@ class murder_regime:
                 envstage = 0 #100  # full team
                 wts_specials=[0.1, 0.9]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
-                wts_opp= [0.0,1.0,0.0,0.0,  0.0, 0.0,0.0, 0.0] # just for checking FPS
+                wts_opp= [0.0,1.0,0.0,0.0,  0.0, 0.0,0.0, 0.0, 0.0,0.0] # just for checking FPS
                 rew_stage=-94
 
 
@@ -381,7 +468,7 @@ class murder_regime:
                 envstage = 0 #100  # full team
                 wts_specials=[0.8, 0.2]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
-                wts_opp= [0.0,0.0,0.0,0.0,  1.0, 0.0,0.0, 0.0] # just for checking FPS
+                wts_opp= [0.0,0.0,0.0,0.0,  1.0, 0.0,0.0, 0.0, 0.0,0.0] # just for checking FPS
                 rew_stage=-94
 
 
@@ -393,7 +480,7 @@ class murder_regime:
                 envstage = 0  # pure ffa
                 wts_specials=[0.0, 1.0]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0] # just for checking FPS
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0] # just for checking FPS
                 rew_stage=93
 
 
@@ -404,7 +491,7 @@ class murder_regime:
                 envstage = 0  # pure ffa
                 wts_specials=[0.0, 1.0]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
-                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0] # just for checking FPS
+                wts_opp= [1.0,0.0,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0] # just for checking FPS
                 rew_stage=94
 
 
@@ -415,7 +502,7 @@ class murder_regime:
                 envstage = 0  # pure ffa
                 wts_specials=[0.0, 1.0]
                 #wts_opp= [0.1,0.1,0.0,0.0,  0.0, 0.1, 0.7]
-                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0, 0.0] # just for checking FPS
+                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0, 0.0, 0.0,0.0] # just for checking FPS
                 rew_stage=94
 
 
@@ -428,7 +515,7 @@ class murder_regime:
                 envstage = 0  # solo
                 wts_specials=[0.1, 0.9]
                 #wts_opp= [0.2,0.2,0.0,0.0,  0.2, 0.2, 0.2]
-                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0, 0.0]
+                wts_opp= [0.0,0.0,0.0,0.0,  0.0, 0.0, 1.0, 0.0, 0.0,0.0]
                 rew_stage=96
 
             elif regime == 'solo-kick2':
@@ -437,7 +524,7 @@ class murder_regime:
                 wts_blaststrength=[0.5,0.5]
                 envstage = 0  # solo
                 wts_specials=[0.15, 0.85]
-                wts_opp= [0.6,0.4,0.0,0.0,  0.0, 0.0, 0.0, 0.0]
+                wts_opp= [0.6,0.4,0.0,0.0,  0.0, 0.0, 0.0, 0.0, 0.0,0.0]
                 rew_stage=96
 
 
@@ -468,6 +555,8 @@ class murder_regime:
                 weights = [0.9, 0.0, 0.1, 0.0]
             elif envstage==5:
                 weights = [0.5, 0.0, 0.5, 0.0]
+            elif envstage == 6:
+                weights = [0.2, 0.0, 0.8, 0.0]
             elif envstage==7:
                 weights = [0.1, 0.1, 0.7, 0.1]
             elif envstage==8:
@@ -475,7 +564,11 @@ class murder_regime:
             elif envstage == 10:
                 weights = [0.0, 0.0, 0.95, 0.05]
             elif envstage==100:
-                weights = [0.7, 0.0, 0.2, 0.1]
+                weights = [0.7, 0.0, 0.3, 0.0]
+            elif envstage==101:
+                weights = [0.0, 0.0, 1.0, 0.0]
+            elif envstage==277:
+                weights = [0.0, 0.0, 0.0, 1.0]
             env_label = stats_help.weighted_choice(choices,weights)
             if True:
                 print('ENV:',env_label)
@@ -484,7 +577,7 @@ class murder_regime:
             choices = [ ['bombdodger',], [] ]
             specials = stats_help.weighted_choice(choices,wts_specials)
 
-            opp_set=stats_help.weighted_choice( ['basic','pacifist','wrap1','wrap2','rem1','rem2','rem3','rem4'],weights=wts_opp)
+            opp_set=stats_help.weighted_choice( ['basic','pacifist','wrap1','wrap2','rem1','rem2','rem3','rem4',  'rem5','rem6'],weights=wts_opp)
             if opp_set.startswith('wrap'):
                 lr=0.01
                 if mode.startswith('TRAIN_REM'): mode='TRAIN_LOC'
@@ -529,6 +622,9 @@ class murder_regime:
             # get results...
             # call eval...
             # read csv file...
+
+    def __init__(self) -> None:
+        super().__init__()
 
 
 '''

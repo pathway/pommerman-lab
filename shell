@@ -1,10 +1,22 @@
-python futron_serve_multi.py
-
-./REMOTE_AGENT_multi-start.sh
-./REMOTE_AGENT_multi-kick.sh
-
-./trainer_burn.sh TRAIN
-
+# serve up models/polcies
+#
+python futron_serve_multi.py	# serve futron predictions (required for most RL agents)
+./REMOTE_AGENT_multi-start.sh	# serve start agent (main agent)
+#./REMOTE_AGENT_multi-kick.sh # not used much but shows how to serve multiple agents
+# scoreboard server
 python -m pommerman.eval_server
+
+
+# training
+./trainer_burn_team.sh TRAIN
+./trainer_burn_team.sh EVAL
+./trainer_burn_team.sh EVAL_REND
+
+# fast evaluation
 python multi_eval.py trainer_burn.sh
-./trainer_burn.sh EVAL_REND
+
+# examine on standard env with simplagent opps
+while [ 1 ] ; do python multi_run.py "./trainer_exam.sh EVAL ppo20-burn-005-selfteam-012-001-02-a--cont-01  "; sleep 1 ; done
+
+# eval loop over agents
+python multi_eval_loop.py
