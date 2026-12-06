@@ -1,6 +1,6 @@
 # pommerman-lab: Pommitron
 
-Pommitron is a PPO agent for the NeurIPS 2018 Pommerman competition (the deck calls it a self-play agent; see Curriculum). It pairs a PPO2 policy with a separate multi-step predictive model of flames (Futron), a curriculum system that mixes opponents, environments and reward strings (Cirriculotron), and near-death replay (Immortatron). The commits on `freshy` that are not upstream are by one author, from July 2018 to April 2019. It ranked 20 out of 31 in the agent rankings (deck slide 31).
+Pommitron is a PPO agent for the NeurIPS 2018 Pommerman competition (the deck calls it a self-play agent; see Curriculum). It pairs a PPO2 policy with a separate multi-step predictive model of flames (Futron), a curriculum system that mixes opponents, environments and reward strings (Cirriculotron), and near-death replay (Immortatron). The commits on `freshy` that are not upstream are by one author, from July 2018 to April 2019. Of about 100 submitted agents, 31 qualified for the tournament, and Pommitron ranked 20th of those 31.
 
 > Written in 2026 by Claude (an AI assistant) from the 2018 code and the author's 2018 slides. The agent and the code are the author's own work from 2018 and April 2019 (Robin Ranjit Singh Chauhan).
 
@@ -134,7 +134,7 @@ Source: `git log --author=pathwayi origin/freshy`.
 
 ## Results and limits
 
-- **Ranking:** 20 out of 31 in agent rankings (deck slide 31). Nothing in the repo reproduces this number.
+- **Ranking:** About 100 agents were submitted; 31 did well enough to enter the tournament, and Pommitron ranked 20th of those 31 (author; the deck gives "20 out of 31 in agent rankings"). Nothing in the repo reproduces this number.
 - **Weights are not included.** The submitted agent loads `agent-ppo20-burn-005-selfteam-012-001-02-a`. That folder is in no commit. `pom_load_model` catches load errors, so a rebuild from this repo runs a randomly initialised network with no error. (`composite_agent.py:90-92`; `stable_baselines_agent.py:690-702`)
 - **Compositron is dead code in the submission.** The rule block is overwritten by `agent_label='start'`. The deck describes composing several agents. The code runs one policy. The code wins. (`composite_agent.py:175-181`)
 - **2018 stack.** The Docker image is CUDA 9.0 on Ubuntu 16.04 with TensorFlow 1.12 and unpinned stable-baselines, Keras and gym. (`Dockerfile.composite.003:1-45`)

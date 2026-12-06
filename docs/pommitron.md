@@ -6,7 +6,7 @@ Robin Ranjit Singh Chauhan, Pathway Intelligence Inc. Agent and code: 2018 (one 
 
 ## Abstract
 
-Pommitron is a solo entry in the NeurIPS 2018 Pommerman competition [1]. It is a PPO2 policy [2, 3] with three additions that were unusual for a competition agent in 2018. (1) **Futron**, a separate CNN that predicts where flames will be at several horizons, trained by supervised learning on frames the policy never sees, and fed to the policy as extra input channels. (2) **Cirriculotron**, a curriculum system in which each training regime fixes the opponents, the environment settings and a weighted reward string. (3) **Immortatron**, which saves game states from just before a loss and restarts training from them. Opponents and the predictor run as ZeroMQ servers across many processes. The agent ranked 20 of 31 in the agent rankings. The code also records a reward-design gap: for most of 2018 no reward term penalised the agent's own death.
+Pommitron is a solo entry in the NeurIPS 2018 Pommerman competition [1]. It is a PPO2 policy [2, 3] with three additions that were unusual for a competition agent in 2018. (1) **Futron**, a separate CNN that predicts where flames will be at several horizons, trained by supervised learning on frames the policy never sees, and fed to the policy as extra input channels. (2) **Cirriculotron**, a curriculum system in which each training regime fixes the opponents, the environment settings and a weighted reward string. (3) **Immortatron**, which saves game states from just before a loss and restarts training from them. Opponents and the predictor run as ZeroMQ servers across many processes. Of about 100 submitted agents, 31 qualified for the tournament, and Pommitron ranked 20th of those 31. The code also records a reward-design gap: for most of 2018 no reward term penalised the agent's own death.
 
 ## 1 What is special
 
@@ -81,7 +81,7 @@ One host ran on the order of 100 processes (inferred from the constants): 50 to 
 
 ## 7 Results and limits
 
-- **Result:** 20 out of 31 in the agent rankings (deck). No other result and no ablation of Futron are in the repository, so Futron's benefit is not measured.
+- **Result:** About 100 agents were submitted; 31 did well enough to enter the tournament, and Pommitron ranked 20th of those 31 (author; the deck gives "20 out of 31 in agent rankings"). No other result and no ablation of Futron are in the repository, so Futron's benefit is not measured.
 - **Weights:** the submitted agent loads `agent-ppo20-burn-005-selfteam-012-001-02-a`, which is not in the repository. A failed load is caught silently, so a rebuild runs untrained weights.
 - **Compositron**, the rule-based switch between several agents, is disabled in the submission (`composite_agent.py:175-181`). The submission is one policy.
 - **Futron details:** one output channel duplicates another, so the +2 step is missing; training clears 7 input layers that inference does not; the train/test split is made after augmentation. Which trainer produced the served model file is not shown.
