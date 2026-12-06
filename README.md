@@ -7,7 +7,7 @@ Pommitron is a PPO agent for the NeurIPS 2018 Pommerman competition (the deck ca
 
 **Branches.** Branch `freshy` is the author's work. Branch `master` is the organisers' unchanged code (MultiAgentLearning/playground, Apache 2.0). This README describes `freshy`. File:line references are to `freshy` at HEAD (the April 2019 version).
 
-## Main features
+## Key components
 
 1. **A separate multi-step flame predictor.** Futron is a small Keras CNN, not a policy head. It predicts the Flames layer at +1 step, and as unions over 3 and 7 later steps. It learns from Histron: the 15-frame history that the policy never sees. (`pommerman/memtron.py:373-420, 524-556`)
 2. **The prediction goes to the policy as input.** PPO sees 44 channels: 2 past frames of 20 layers plus 4 predicted maps. (`memtron.py:1109-1139`)
@@ -72,7 +72,7 @@ Slicetron detail: Passage and AgentDummy are computed but not emitted. Time laye
 - Training uses all 8 rotations and flips. (`memtron.py:627-676`)
 - Serving: ZeroMQ ROUTER/DEALER, one worker thread per process, 15 CPU processes on ports 5550-5564. (`futron_serve_multi.py:1-16`; `memtron.py:1617-1656`)
 
-Defects, per the code. Channel 1 duplicates channel 0, and the +2 frame is dropped. The layer names "Flames2-5" and "Flames5-15" do not match the offsets (`obs_transformer.py:222-226`). Training zeroes 7 input layers that inference does not (`obs_transformer.py:284-293`). The train/test split happens after augmentation, so rotated copies can sit in both sets (inferred). The deck says "flame and bomb cnn". The current trainer predicts flames only. Which trainer produced the served `futron_model_01.keras` cannot be told from the code. In the committed code the memory writers for Futron training data are off (`REDIS = False`, `MEMTRON_FILESYSTEM_WRITE = False`, `memtron.py:16-18, 298`), so `train_step` has no data source until they are switched on. No ablation is in the repo, so the benefit of Futron is not shown.
+Known defects in the code: Channel 1 duplicates channel 0, and the +2 frame is dropped. The layer names "Flames2-5" and "Flames5-15" do not match the offsets (`obs_transformer.py:222-226`). Training zeroes 7 input layers that inference does not (`obs_transformer.py:284-293`). The train/test split happens after augmentation, so rotated copies can sit in both sets (inferred). The deck says "flame and bomb cnn". The current trainer predicts flames only. Which trainer produced the served `futron_model_01.keras` cannot be told from the code. In the committed code the memory writers for Futron training data are off (`REDIS = False`, `MEMTRON_FILESYSTEM_WRITE = False`, `memtron.py:16-18, 298`), so `train_step` has no data source until they are switched on. No ablation is in the repo, so the benefit of Futron is not shown.
 
 ## Reward DSL
 
@@ -100,7 +100,7 @@ Opponent sets include: Simple/Stimpy mixes, three SimplePeace agents, self-play 
 **Worked regime: `team-kick-megakick`** (`trainer_kick.sh`, lr 0.0001, 80k steps). Autokick on, wood on, blast strength fixed, stage 93. It expands to a Pommerman FFA env, `ppo20` learner, opponents `SimpleAgent, StimpyAgent, StimpyAgent`, and reward `0.5*woodburn+1.0*pueater+5.0*std+3.0*murder+1.0*theydie-team+4.0*kicker`. The expansion was produced by running `build_cmd` in a stub, with no training. (`CIRRIC_indiv.py:476-484, 228`)
 
 Limits of the curriculum:
-- It is static weights. The "adaptive" parts are stubs: perf is a constant 0.1 and the time limit is 0. Regime changes were made by hand (inferred). (`CIRRIC_indiv.py:261-286`)
+- Regime weights are static. The adaptive progression is not implemented: performance is a constant 0.1 and the time limit is 0. Regime changes were made by hand (inferred). (`CIRRIC_indiv.py:261-286`)
 - All scripts pass `rand=0`, so autokick, wood and blast strength use argmax, not sampling. Wood is always on. (`CIRRIC_indiv.py:539-541`; `stats_help.py:50-57`)
 - Any `wrap` opponent set forces lr 0.01, local mode and 5k steps. (`CIRRIC_indiv.py:581-585`)
 - The deck is titled "Self-Play Agent". In code, self-play is only the `wrap::0` sets, used by the `team` regime. Most opponents are scripted or remote checkpoints.
@@ -137,7 +137,7 @@ Source: `git log --author=pathwayi origin/freshy`.
 
 - **Ranking:** About 100 agents were submitted; 31 did well enough to enter the tournament, and Pommitron ranked 20th of those 31 (author; the deck gives "20 out of 31 in agent rankings"). Nothing in the repo reproduces this number.
 - **Weights are not included.** The submitted agent loads `agent-ppo20-burn-005-selfteam-012-001-02-a`. That folder is in no commit. `pom_load_model` catches load errors, so a rebuild from this repo runs a randomly initialised network with no error. (`composite_agent.py:90-92`; `stable_baselines_agent.py:690-702`)
-- **Compositron is dead code in the submission.** The rule block is overwritten by `agent_label='start'`. The deck describes composing several agents. The code runs one policy. The code wins. (`composite_agent.py:175-181`)
+- **Compositron is dead code in the submission.** The rule block is overwritten by `agent_label='start'`. The deck describes composing several agents. The code runs one policy; this README follows the code. (`composite_agent.py:175-181`)
 - **2018 stack.** The Docker image is CUDA 9.0 on Ubuntu 16.04 with TensorFlow 1.12 and unpinned stable-baselines, Keras and gym. (`Dockerfile.composite.003:1-45`)
 - **Changed baseline.** The owner's `SimpleAgent` differs from the organisers' (search depth 7, FIFO queue). Scores against it do not compare directly with the official one (inferred). (`git diff origin/master origin/freshy -- pommerman/agents/simple_agent.py`)
 - **Pickle warning.** `agent-*/agent.pkl` files are Python pickles. Loading a pickle runs code. Load only files you trust.
