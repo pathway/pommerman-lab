@@ -2,7 +2,8 @@
 
 Pommitron is a PPO agent for the NeurIPS 2018 Pommerman competition (the deck calls it a self-play agent; see Curriculum). It pairs a PPO2 policy with a separate multi-step predictive model of flames (Futron), a curriculum system that mixes opponents, environments and reward strings (Cirriculotron), and near-death replay (Immortatron). The commits on `freshy` that are not upstream are by one author, from July 2018 to April 2019. Of about 100 submitted agents, 31 qualified for the tournament, and Pommitron ranked 20th of those 31.
 
-> Written in 2026 by Claude (an AI assistant) from the 2018 code and the author's 2018 slides. The agent and the code are the author's own work from 2018 and April 2019 (Robin Ranjit Singh Chauhan).
+> **Authorship.** Robin Ranjit Singh Chauhan designed and wrote the Pommitron agent and all of its code himself, by hand, in 2018 (last change April 2019). No AI wrote any of the agent or its code.  
+> Only this README was written by Claude (an AI assistant), in 2026, from the author's code and his 2018 slides, and checked against the code.
 
 **Branches.** Branch `freshy` is the author's work. Branch `master` is the organisers' unchanged code (MultiAgentLearning/playground, Apache 2.0). This README describes `freshy`. File:line references are to `freshy` at HEAD (the April 2019 version).
 

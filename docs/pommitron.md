@@ -2,7 +2,10 @@
 
 Robin Ranjit Singh Chauhan, Pathway Intelligence Inc. Agent and code: 2018 (one commit in April 2019).
 
-*This write-up was written in 2026 by Claude (an AI assistant) from the 2018 code and the author's December 2018 slides, and checked against the code. The agent, the code and the design are the author's own work. File references are to branch `freshy` of this repository. "Inferred" marks a claim that the code or the slides do not show directly.*
+> **Authorship.** Robin Ranjit Singh Chauhan designed and wrote the Pommitron agent and all of its code himself, by hand, in 2018 (last change April 2019). No AI wrote any of the agent or its code.  
+> Only this write-up was written by Claude (an AI assistant), in 2026, from the author's code and his December 2018 slides, and checked against the code.
+
+File references are to branch `freshy` of this repository. "Inferred" marks a claim that the code or the slides do not show directly.
 
 ## Abstract
 
