@@ -2,7 +2,7 @@
 
 Pommitron is a PPO agent for the NeurIPS 2018 Pommerman competition (the deck calls it a self-play agent; see Curriculum). It pairs a PPO2 policy with a separate multi-step predictive model of flames (Futron), a curriculum system that mixes opponents, environments and reward strings (Cirriculotron), and near-death replay (Immortatron). The commits on `freshy` that are not upstream are by one author, from July 2018 to April 2019. Of about 100 submitted agents, 31 qualified for the tournament, and Pommitron ranked 20th of those 31.
 
-> **Authorship.** Robin Ranjit Singh Chauhan designed and wrote the Pommitron agent and all of its code himself, by hand, in 2018 (last change April 2019). No AI wrote any of the agent or its code.  
+> **Authorship.** Robin Ranjit Singh Chauhan designed and wrote the Pommitron agent and all of its code himself, by hand, in 2018. No AI wrote any of the agent or its code.  
 > Only this README (and the separate write-up) was written by Claude (an AI assistant), in 2026, from the author's code and his 2018 slides, and checked against the code.
 
 **Branches.** Branch `freshy` is the author's work. Branch `master` is the organisers' unchanged code (MultiAgentLearning/playground, Apache 2.0). This README describes `freshy`. File:line references are to `freshy` at HEAD (the April 2019 version).
@@ -61,6 +61,11 @@ Deck names are used. The deck spells "Cirriculotron" this way.
 | Stimpytron | Modified SimpleAgent. When all four moves are in range of a bomb, it picks a random move that is not a dead end (else Stop). | `pommerman/agents/stimpy_agent.py:304-325` |
 | Compositron | Rule-based choice between agents. Disabled in the submitted agent (see limits). | `composite_agent.py:175-181` |
 | Ztron | ZeroMQ servers for remote opponents and for Futron. | `composite_agent.py:326-466`; `zmq_lib.py` |
+| Rememberator | Persistent board memory under fog (built Oct 2018, switched off); full-board observations captured as belief targets; belief-state predictor networks designed | `memtron.py:241-284, 731-1004` |
+| Kaleidotron | Eight-fold rotation and reflection: augmentation used for Futron training; environment wrapper (off), action remap and rotation-equivariant policy head built | `stats_help.py:70`, `kaleidoscope_env.py`, `agentlibs.py:22-40`, `stable_baselines_agent.py:240-292` |
+| Utilitron | Reward computed as about 18 named terms and mixed by a weighted string | `forward_model.py:914-1128` |
+| Opponitron | Opponent pools: scripted agents, the learner's live weights, earlier policies served over ZeroMQ | `CIRRIC_indiv.py:71-163` |
+| Maskitron | Action-mask design in the policy code; invalid-action penalties and bomb-dodging training used | `stable_baselines_agent.py:225-239`, `forward_model.py:285-306` |
 
 Slicetron detail: Passage and AgentDummy are computed but not emitted. Time layers are a linear plane, a 25-step chunk counter and a 25-step phase plane (`obs_transformer.py:167-180`).
 
@@ -86,7 +91,7 @@ Sample terms: `woodburn` +0.05 per wood burned. `pueater` +0.1 per power-up. `ki
 
 Known bugs:
 - `if killer_agent_id:` treats agent 0 as "no killer", so agent 0 never gets `kill` credit (the `kill_enemy` term in `murder`). The training command lists the learner first, so it is agent 0 (inferred from `CIRRIC_indiv.py:177`). (`forward_model.py:681`)
-- Late-Nov-2018 reward tables have no explicit death term. The `die` terms were added in the April 2019 commit (`git diff d959ae1 a6c33ce`).
+- Until mid-November 2018 the reward tables had no explicit death term. The `die` penalties were added between 19 and 21 November 2018, days before submission; they are in the submission image and were published in commit a6c33ce (dated April 2019).
 - Enemy-death credit (`deaths_enemy`) goes to every living agent that has the dead agent as an enemy, whoever caused the death (`forward_model.py:651-670`).
 
 ## Curriculum
@@ -136,7 +141,7 @@ Source: `git log --author=pathwayi origin/freshy`.
 ## Results and limits
 
 - **Ranking:** About 100 agents were submitted; 31 did well enough to enter the tournament, and Pommitron ranked 20th of those 31 (author; the deck gives "20 out of 31 in agent rankings"). Nothing in the repo reproduces this number.
-- **Weights are not included.** The submitted agent loads `agent-ppo20-burn-005-selfteam-012-001-02-a`. That folder is in no commit. `pom_load_model` catches load errors, so a rebuild from this repo runs a randomly initialised network with no error. (`composite_agent.py:90-92`; `stable_baselines_agent.py:690-702`)
+- **Weights.** The submitted agent loads `agent-ppo20-burn-005-selfteam-012-001-02-a`. Its weights and the author's evaluation scores are in the private submission-image repository, not in this repository. `pom_load_model` catches load errors, so a rebuild from this repository alone runs a randomly initialised network with no error. (`composite_agent.py:90-92`; `stable_baselines_agent.py:690-702`)
 - **Compositron is dead code in the submission.** The rule block is overwritten by `agent_label='start'`. The deck describes composing several agents. The code runs one policy; this README follows the code. (`composite_agent.py:175-181`)
 - **2018 stack.** The Docker image is CUDA 9.0 on Ubuntu 16.04 with TensorFlow 1.12 and unpinned stable-baselines, Keras and gym. (`Dockerfile.composite.003:1-45`)
 - **Changed baseline.** The owner's `SimpleAgent` differs from the organisers' (search depth 7, FIFO queue). Scores against it do not compare directly with the official one (inferred). (`git diff origin/master origin/freshy -- pommerman/agents/simple_agent.py`)
@@ -159,6 +164,8 @@ Source: `git log --author=pathwayi origin/freshy`.
 | `futron_model_01.keras`, `futron_model_2p2f.keras` | Futron models |
 
 ## Related
+
+- Each component, including the 2018 deck's further items and their status in the code, is described in the write-up (section 6 and section 11).
 
 - **Write-up and bibliography:** [github.com/pathway/pommitron](https://github.com/pathway/pommitron): a short technical paper on the agent ([PDF](https://github.com/pathway/pommitron/blob/main/paper/pommitron.pdf)) and 35 related works.
 - **Design notes from 2018:** the [pommerman-private wiki](https://github.com/pathway/pommerman-private/wiki/Home).
